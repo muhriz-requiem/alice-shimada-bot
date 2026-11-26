@@ -1,11 +1,8 @@
-"""Deploy merge: native weights above the hips, patched weights below.
+"""Deploy merge: native weights above the waist, patched below, with an
+optional list of materials forced to native regardless of y.
 
-The engine remaps helper-bone weights with its own logic, which renders the
-upper body (bust, blouse, straps, arms, head) correctly. The patch pipeline
-was only needed below the waist (thigh/hips splitting), so keep its weights
-there and stop overriding the torso.
-
-usage: merge_weights.py <native.vrm> <patched.vrm> <deploy.vrm> <out.vrm> [y_cut]
+usage: merge_weights.py <native.vrm> <patched.vrm> <deploy.vrm> <out.vrm> [y_cut] [force_native_mats]
+  force_native_mats: comma-separated material indices, e.g. "14,15,18,21"
 """
 import json, struct, sys
 
@@ -20,7 +17,7 @@ def load(path):
     return data, g, 20 + js_len + 8
 
 
-def rng(g, bs, idx):
+def arr(g, bs, idx):
     a = g["accessors"][idx]
     bv = g["bufferViews"][a["bufferView"]]
     off = bs + bv.get("byteOffset", 0) + a.get("byteOffset", 0)
@@ -28,13 +25,7 @@ def rng(g, bs, idx):
     return off, a["count"] * size, a["componentType"], a["type"]
 
 
-def arr(g, bs, idx):
-    off, n, ct, ty = rng(g, bs, idx)
-    return off, n, ct, ty
-
-
 def decode(raw, ct, ty):
-    # only VEC4 here
     fmt = {5121: "B", 5123: "H", 5125: "I", 5126: "f"}[ct]
     cnt = NCOMP[ty]
     size = COMP[ct] * cnt
@@ -53,6 +44,9 @@ def encode(rows, ct, ty):
 
 nat_p, pat_p, dep_p, out_p = sys.argv[1:5]
 y_cut = float(sys.argv[5]) if len(sys.argv) > 5 else 0.72
+force_native_mats = set()
+if len(sys.argv) > 6:
+    force_native_mats = {int(x) for x in sys.argv[6].split(",") if x.strip()}
 
 nat, ng, nbs = load(nat_p)
 pat, pg, pbs = load(pat_p)
@@ -65,6 +59,22 @@ nvert = pn // (COMP[pct] * NCOMP[pty])
 pos = decode(bytes(dep[poff:poff + pn]), pct, pty)
 assert nvert == len(pos)
 
+# vertices that must stay native regardless of y (clothing layers that
+# the engine handles correctly with native weights)
+force_native_verts = set()
+if force_native_mats:
+    for prim in dg["meshes"][0]["primitives"]:
+        if prim.get("material") not in force_native_mats:
+            continue
+        a = dg["accessors"][prim["indices"]]
+        bv = dg["bufferViews"][a["bufferView"]]
+        off = dbs + bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+        fmt = {5121: "B", 5123: "H", 5125: "I"}[a["componentType"]]
+        stride = bv.get("byteStride") or COMP[a["componentType"]]
+        for i in range(a["count"]):
+            force_native_verts.add(struct.unpack_from("<" + fmt, dep, off + i * stride)[0])
+    print(f"force-native materials {sorted(force_native_mats)} -> {len(force_native_verts)} verts")
+
 for idx, tag in ((3, "WEIGHTS_0"), (4, "JOINTS_0")):
     noff, nn, nct, nty = arr(ng, nbs, idx)
     ooff, on, oct_, oty = arr(pg, pbs, idx)
@@ -75,14 +85,16 @@ for idx, tag in ((3, "WEIGHTS_0"), (4, "JOINTS_0")):
     assert len(nrows) == len(prows) == nvert
     merged = []
     low = 0
+    native_count = 0
     for v in range(nvert):
-        if pos[v][1] < y_cut:
+        if v in force_native_verts or pos[v][1] >= y_cut:
+            merged.append(nrows[v])
+            native_count += 1
+        else:
             merged.append(prows[v])
             low += 1
-        else:
-            merged.append(nrows[v])
     dep[doff:doff + dn] = encode(merged, dct, dty)
-    print(f"merged {tag}: {low} low verts patched, {nvert - low} native")
+    print(f"merged {tag}: {low} low verts patched, {native_count} native")
 
 open(out_p, "wb").write(dep)
 print(f"written {out_p} ({len(dep)} bytes)")
