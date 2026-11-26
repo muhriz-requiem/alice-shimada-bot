@@ -165,6 +165,15 @@ def main():
 
     ext = (gltf.get("extensions") or {}).get("VRMC_vrm") or {}
     hb = (ext.get("humanoid") or {}).get("humanBones") or {}
+    if not hb:
+        # VRM 0.x fallback: humanoid.humanBones is a [{bone, node}, ...] list
+        # (the re-downloaded PMX2VRMConverter exports 0.x with Japanese node
+        # names; the runtime bridge already accepts both).
+        hb = {b["bone"]: {"node": b["node"]} for b in
+              (((gltf.get("extensions") or {}).get("VRM") or {})
+               .get("humanoid", {}).get("humanBones") or [])
+              if isinstance(b, dict) and isinstance(b.get("node"), int)
+              and isinstance(b.get("bone"), str)}
     hm = {e["node"]: bone for bone, e in hb.items()
           if isinstance(e, dict) and isinstance(e.get("node"), int)}
     hu_nodes = set(hm)
@@ -423,19 +432,24 @@ def main():
             tight = NCOMP[acc["type"]] * COMP[acc["componentType"]]
             if st is not None and st != tight:
                 raise SystemExit("prim %d: %s strided (unsupported)" % (pi, tag))
-        if jacc["componentType"] != 5121:
-            raise SystemExit("JOINTS_0 not uint8 in prim %d" % pi)
+        if jacc["componentType"] not in (5121, 5123):
+            # uint16 JOINTS_0 is what the re-downloaded PMX2VRMConverter
+            # emits; written back same-size in the output (see flush below)
+            raise SystemExit("JOINTS_0 not uint8/uint16 in prim %d" % pi)
         wct = wacc["componentType"]
-        if wct != 5126 and wct != 5121:
+        if wct not in (5126, 5121, 5123):
             raise SystemExit("WEIGHTS_0 dtype %d unsupported" % wct)
 
         nvert = jacc["count"]
-        J = np.frombuffer(blob[j0:j0 + jn], dtype=DTNP[5121]).reshape(nvert, 4)
+        jct = jacc["componentType"]
+        J = np.frombuffer(blob[j0:j0 + jn], dtype=DTNP[jct]).reshape(nvert, 4)
         W = np.frombuffer(blob[w0:w0 + wn],
                           dtype=DTNP[wct]).reshape(nvert, 4)
         Wf = W.astype(np.float32)
         if wct == 5121:
             Wf = Wf / 255.0
+        elif wct == 5123:
+            Wf = Wf / 65535.0
         pos_acc = gltf["accessors"][attrs["POSITION"]]
         p0, pn, _ = acc_range(gltf, attrs["POSITION"])
         P = np.frombuffer(blob[p0:p0 + pn],
@@ -617,9 +631,14 @@ def main():
         if pi == 0:
             nfix = recon_legfield(newJ, newW, P)
             print("  prim 0 leg-field re-proportioned verts=%d" % nfix)
-        blob[j0:j0 + jn] = newJ.astype(np.uint8).tobytes()
+        # Same-size in-place write: keep each accessor's declared dtype so
+        # the output glTF stays spec-valid (uint16 inputs stay uint16).
+        blob[j0:j0 + jn] = newJ.astype(DTNP[jct]).tobytes()
         if wct == 5126:
             blob[w0:w0 + wn] = newW.astype(np.float32).tobytes()
+        elif wct == 5123:
+            blob[w0:w0 + wn] = (newW * 65535.0).round().astype(
+                np.uint16).tobytes()
         else:
             blob[w0:w0 + wn] = (newW * 255.0).round().astype(
                 np.uint8).tobytes()

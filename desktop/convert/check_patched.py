@@ -53,6 +53,15 @@ def main():
     joints = skin["joints"]
     ext = (gltf.get("extensions") or {}).get("VRMC_vrm") or {}
     hb = (ext.get("humanoid") or {}).get("humanBones") or {}
+    if not hb:
+        # VRM 0.x fallback: humanoid.humanBones is a [{bone, node}, ...] list
+        # (the re-downloaded PMX2VRMConverter exports 0.x with Japanese node
+        # names; the runtime bridge already accepts both).
+        hb = {b["bone"]: {"node": b["node"]} for b in
+              (((gltf.get("extensions") or {}).get("VRM") or {})
+               .get("humanoid", {}).get("humanBones") or [])
+              if isinstance(b, dict) and isinstance(b.get("node"), int)
+              and isinstance(b.get("bone"), str)}
     hm = {e["node"]: b for b, e in hb.items()
           if isinstance(e, dict) and isinstance(e.get("node"), int)}
     hu_nodes = set(hm)
