@@ -253,6 +253,22 @@ governor, boot watchdogs, desktop app logic).
 
 ## Recent changes (Nov 2026)
 
+- **2026-11-26 MtBridge rebuilt doorstop-direct** (the Nov 22 `D:\Temp`
+  purge destroyed the old mod, the VRMs and the engine DLLs): the bridge is
+  now tracked source in `desktop/engine_patch/` — `MtBridgePlugin.cs` (full
+  protocol, typed against the engine's `Assembly-CSharp`) plus a tiny
+  mscorlib-only `MtBridgeBootstrap.cs` as the doorstop target. No mod loader:
+  this engine's trimmed Mono has no `GetPEKind`, `TcpListener`,
+  `RuntimeHelpers.PrepareMethod`, `Socket.Receive(byte[])`/`Socket.Available`
+  or public `logMessageReceived` — and Mono fails a *whole method* at JIT on
+  one missing overload. Arming uses `Application.focusChanged` (dispatched
+  on the main thread); all socket I/O is non-blocking and pumped from
+  `Update`. Protocol unchanged — `desktop/mate_bridge.py` needs no changes.
+  Verified live: ping/avinfo/load/exp/equery/reset plus a full viseme
+  timeline driving the patched `Alice.vrm`. Install/compile steps:
+  `desktop/engine_patch/README.md`. Note: the old `AliceGuard.dll` hover
+  fix lived in the purged tree and is not currently deployed — recreate it
+  from the notes below if the hip-hover reaction returns.
 - **2026-11-12 STT-garbage policy — "ask, don't invent"**: garbled or
   misheard voice transcripts (accents, STT errors) are now handled at the
   *response* layer instead of by more filtering: the voice prompt tells
