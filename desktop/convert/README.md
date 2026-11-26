@@ -1,43 +1,64 @@
 # desktop/convert — reproducible VRM build
 
-Ports the SFW model patch pipeline from `D:\Temp\opencode\` into the repo so
-the deployed avatar (`Alice.vrm`) can be rebuilt from the untouched source
-(`Alice_original.vrm`).
+Ports the SFW model patch pipeline into the repo so the deployed avatar
+(`assets/models/Alice VRM/Alice.vrm`) can be rebuilt from the untouched
+source (`Alice_original.vrm`).
 
 ## Files
 
 - `patch_vrm.py` — offline GLB patcher (skin weights, alpha blend, eye
   compositing). Parameterized via env vars (see below).
-- `check_patched.py` — verification of the patched VRM.
+- `check_patched.py` — verification of the patched VRM
+  (`MATE_VRM_CHECK`, default `Alice_patched.vrm`).
 - `build_vrm.py` — entry point: runs patcher then checker.
 
 ## Usage
 
 ```bash
-# defaults point at the existing D:\Temp\opencode\ inputs
+# defaults point at the existing inputs
 python desktop/convert/build_vrm.py
 ```
 
 Override inputs/outputs via env vars:
 
 ```bash
-set MATE_VRM_SRC=D:\path\to\Alice_original.vrm
+set MATE_VRM_SRC=D:\AliceShimadaBot\assets\models\Alice VRM\Alice_original.vrm
 set MATE_VRM_DST=D:\path\to\Alice_patched.vrm
 set MATE_VRM_IMGS=D:\path\to\imgs
-python desktop/convert/build_vrm.py
+python desktop/convert\patch_vrm.py
 ```
 
 ## Deploy
 
-After a successful build, deploy to MateEngine:
+After a successful build + check, deploy to the engine with the bridge
+(no engine restart needed):
 
-1. Stop MateEngineX.
-2. Copy `Alice_patched.vrm` -> `Alice.vrm` (in `D:\Temp\opencode\`).
-3. Start MateEngineX, wait ~32 s, run `takeover_face.py`.
+```bash
+python -c "from desktop.mate_bridge import MateBridge; \
+b = MateBridge(port=8495); b.connect(); \
+print(b.load(r'assets\models\Alice VRM\Alice.vrm'))"
+```
+
+## Shared-skin rule (2026-11-26 arm-fix)
+
+PMX2VRMConverter emits ONE shared skin: every primitive points at the same
+POSITION/JOINTS_0/WEIGHTS_0 accessors. The historical per-material cloth
+passes (copy-from-skin bands, the strap prim's `no_arm` strip) assume
+per-prim vertex buffers — on a shared array each pass rewrites the whole
+body and the last writer wins; the strap pass's arm-strip rule dumped every
+arm-chain weight onto hips (this rig's humanoid has no `chest` bone), which
+was the stretched-forearm defect. `patch_vrm.py` now detects the shared
+accessor and runs the pass-0 pipeline only.
 
 ## Notes
 
-- `Alice_original.vrm` (29 MB) and the `imgs/` texture dir are external inputs,
-  not stored in the repo. Keep them in `D:\Temp\opencode\` (or point the env
-  vars elsewhere).
+- `Alice_original.vrm` is an external input, stored next to the deploy
+  (`assets/models/Alice VRM/`), not in git (`*.vrm` is ignored).
+- The deployed `Alice.vrm` carries embedded eye-composite textures (the
+  white-sclera fix) whose source PNGs were lost in the Nov 22 purge. A
+  fresh `patch_vrm.py` run skips the composites when `imgs/` is missing,
+  so the current deploy was produced by splicing the fixed weight
+  accessors into the previous build (offsets match; see
+  `check_patched.py` for validation). Restoring `imgs/` makes full
+  rebuilds equivalent again.
 - The patcher edits skin weights directly in the GLB; no Blender round-trip.

@@ -652,6 +652,25 @@ def main():
 
     prims = mesh["primitives"]
 
+    # PMX2VRMConverter emits ONE shared skin: every primitive points at the
+    # same POSITION/JOINTS_0/WEIGHTS_0 accessors (only index buffers differ).
+    # The per-material cloth passes below (copy-from-skin bands, the strap
+    # prim's no_arm strip) assume per-prim vertex buffers - on a shared array
+    # each pass rewrites the WHOLE body, last writer wins, and the strap
+    # pass's no_arm rule ("dress never rides the arm chain") drags every
+    # arm-chain weight onto chest-or-hips. On this rig humanoid has no
+    # "chest" (only upperChest), so j_chest is None and all arm weights
+    # landed on hips - the stretched-forearm defect. With one weight array
+    # there is exactly one skinning: run the pass-0 pipeline (Phase A +
+    # contextual split + zone-masked Phase B + leg field) and nothing else.
+    skin_accs = {p.get("attributes", {}).get("JOINTS_0") for p in prims
+                 if "JOINTS_0" in p.get("attributes", {})}
+    single_skin = len(skin_accs) == 1
+    if single_skin:
+        print("single shared skin accessor %s - per-material cloth "
+              "passes DISABLED (one weight array = one skinning)"
+              % sorted(skin_accs))
+
     # body skin (prim 0): jmap without lower-roots + contextual split,
     # processed FIRST so cloth prims can copy its corrected weights
     jmap_base = jmap                    # mapping WITHOUT specials
@@ -707,24 +726,28 @@ def main():
     shirt_copy_from = make_search(skin_pos, rmax=0.035, fmax=0.06)
 
     shirt_res = None
-    for pi in range(1, len(prims)):
-        prim = prims[pi]
-        band = COPY_PRIMS.get(pi)     # None -> plain pipeline
-        alt_copy = None
-        if pi == 18 and shirt_res is not None:
-            shP, shJ, shW = shirt_res
-            # strap zone copies the SHIRT's weights: the two layers then
-            # move in lockstep (no see-saw between dress and shirt)
-            alt_copy = (make_search(shP.astype(np.float64), fmax=0.15),
-                        shJ, shW, 0.93)
-        use_search = shirt_copy_from if pi == 17 else copy_from
-        res = process_prim(pi, prim, jmap_full,
-                           use_search if band is not None else None,
-                           copy_band=band,
-                           no_arm=(pi == 18), gate_arm=(pi == 17),
-                           alt_copy=alt_copy)
-        if pi == 17 and res is not None:
-            shirt_res = res
+    if not single_skin:
+        for pi in range(1, len(prims)):
+            prim = prims[pi]
+            band = COPY_PRIMS.get(pi)     # None -> plain pipeline
+            alt_copy = None
+            if pi == 18 and shirt_res is not None:
+                shP, shJ, shW = shirt_res
+                # strap zone copies the SHIRT's weights: the two layers then
+                # move in lockstep (no see-saw between dress and shirt)
+                alt_copy = (make_search(shP.astype(np.float64), fmax=0.15),
+                            shJ, shW, 0.93)
+            use_search = shirt_copy_from if pi == 17 else copy_from
+            res = process_prim(pi, prim, jmap_full,
+                               use_search if band is not None else None,
+                               copy_band=band,
+                               no_arm=(pi == 18), gate_arm=(pi == 17),
+                               alt_copy=alt_copy)
+            if pi == 17 and res is not None:
+                shirt_res = res
+    else:
+        print("shared-skin build: prims 1..%d keep the pass-0 weights "
+              "untouched" % (len(prims) - 1))
     # ---- Phase D: texture rebind + alpha-mode + composites -----------------
     images = gltf.get("images", [])
     textures = gltf.get("textures", [])

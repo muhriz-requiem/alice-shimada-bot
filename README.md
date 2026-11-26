@@ -253,6 +253,19 @@ governor, boot watchdogs, desktop app logic).
 
 ## Recent changes (Nov 2026)
 
+- **2026-11-26 avatar arm-deformation fix**: the deployed `Alice.vrm` had
+  bare forearms/hands stretched into thin sheets (sleeves fine, straps
+  ragged). Root cause: PMX2VRMConverter emits ONE shared weight array for
+  all 23 material prims, but `patch_vrm.py`'s per-material cloth passes
+  rewrote the whole shared array each pass — the strap prim's `no_arm`
+  strip moved every arm-chain weight onto hips (this rig's humanoid has no
+  `chest`), and later passes chained off the damaged blob. The patcher now
+  detects the shared skin accessor and runs the single pass-0 pipeline
+  only; the deploy was rebuilt by splicing the fixed weight accessors into
+  the previous build (its embedded eye-composite textures are irreplaceable
+  since the source PNGs were purged). Verified live in-engine: arms/hands
+  intact, straps flat, lip-sync `exp` path unaffected; `check_patched.py`
+  non-humanoid ratio 0.00000. Details: `desktop/convert/README.md`.
 - **2026-11-26 MtBridge rebuilt doorstop-direct** (the Nov 22 `D:\Temp`
   purge destroyed the old mod, the VRMs and the engine DLLs): the bridge is
   now tracked source in `desktop/engine_patch/` — `MtBridgePlugin.cs` (full
