@@ -39,6 +39,26 @@ b = MateBridge(port=8495); b.connect(); \
 print(b.load(r'assets\models\Alice VRM\Alice.vrm'))"
 ```
 
+## Weight split in the deployed Alice.vrm (2026-11-26, final)
+
+The engine remaps helper-bone weights (arm twists, AH bust helpers, yure
+chains) with its **own per-vertex logic at load time** — it renders the
+torso, head and arms correctly with the model's native weights. Baking
+those helpers onto humanoid bones (any variant of the patch) changed the
+bust/blouse layer alignment: the lace overlay shifted onto the suspender
+straps. The deployed file therefore uses a height split:
+
+```
+y >= 0.72 m (waist up) : NATIVE weights from Alice_original.vrm
+y <  0.72 m (hips/legs): patched weights (hips<->thigh split, leg field)
+```
+
+`merge_weights.py` builds this deploy from three inputs (native-weights
+file, patched file, current deploy for textures/eye composites) and is the
+final build step. Because the upper body intentionally keeps native helper
+weights, `check_patched.py`'s "non-humanoid ratio" is no longer a
+deployment gate.
+
 ## Shared-skin rule and helper-bone mapping (2026-11-26 arm-fix)
 
 PMX2VRMConverter emits ONE shared skin: every primitive points at the same

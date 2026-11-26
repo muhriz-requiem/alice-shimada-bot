@@ -263,14 +263,14 @@ governor, boot watchdogs, desktop app logic).
   this rig has no `chest`), and the per-vertex nearest-joint remap put
   co-located sleeve/skin/strap verts on different bones. The patcher now
   detects the shared skin accessor, runs the single pass-0 pipeline, and
-  maps each helper bone (twists, AH, yure) to its **first humanoid
-  ancestor** — lossless, because unanimated helpers rigidly inherit that
-  ancestor's transform. The deploy was rebuilt by splicing the fixed
-  weight accessors into the previous build (its embedded eye-composite
-  textures are irreplaceable since the source PNGs were purged). Verified
-  live in-engine across poses: arms/hands intact, sleeves follow raised
-  arms, straps flat; `check_patched.py` non-humanoid ratio 0.00000.
-  Details: `desktop/convert/README.md`.
+  maps each helper bone to its **first humanoid ancestor**. Final finding:
+  the engine remaps helper bones with its **own** logic and renders the
+  upper body correctly from native weights — the baked mapping was shifting
+  the lace/blouse layer onto the suspenders. The deployed model is now a
+  height split (`desktop/convert/merge_weights.py`): native weights above
+  the waist (correct bust/blouse/straps/arms/head), patched weights below
+  (thigh/hips split fixes). Verified live in-engine across poses and via
+  lip-sync `exp`/`equery`. Details: `desktop/convert/README.md`.
 - **2026-11-26 MtBridge rebuilt doorstop-direct** (the Nov 22 `D:\Temp`
   purge destroyed the old mod, the VRMs and the engine DLLs): the bridge is
   now tracked source in `desktop/engine_patch/` — `MtBridgePlugin.cs` (full
