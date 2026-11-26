@@ -59,6 +59,17 @@ final build step. Because the upper body intentionally keeps native helper
 weights, `check_patched.py`'s "non-humanoid ratio" is no longer a
 deployment gate.
 
+## Strap z-fight fix (2026-11-26, final visual fix)
+
+The suspender/bodice layer (material 21, `arisu_cm3d2_01.png`) and the
+blouse layer (material 20) share identical vertex positions — the
+converter emitted separate vertices at exactly the same coordinates, so
+the GPU z-fought between the black strap and the white blouse, producing
+static white patches with black dots. `patch_strap_offset.py` pushes every
+strap-layer vertex (y > 0.84 m) outward along its normal by 1.5 mm
+(min gap 0.00 mm -> 1.50 mm); median gap unchanged, so nothing else moves.
+`merge_weights.py` runs before it in the build order.
+
 ## Shared-skin rule and helper-bone mapping (2026-11-26 arm-fix)
 
 PMX2VRMConverter emits ONE shared skin: every primitive points at the same
