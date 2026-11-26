@@ -888,19 +888,7 @@ namespace AliceShimadaBot
         private List<string> CmdReset(List<string> outp)
         {
             lock (Gate) StickyOverlay.Clear();
-            // Clear any sticky exp state in the engine driver too.
-            UniversalBlendshapes ubs = UnityEngine.Object.FindObjectOfType<UniversalBlendshapes>();
-            if (ubs != null)
-            {
-                lock (Gate)
-                {
-                    foreach (KeyValuePair<string, float> kv in StickyOverlay)
-                    {
-                        try { CallUpdateState(ubs, kv.Key, 0f); }
-                        catch (Exception) { }
-                    }
-                }
-            }
+            // ZeroAll walks every renderer and clears engine-written weights.
             int zeroed = ZeroAll();
             outp.Add("reset done zeroed=" + zeroed);
             return outp;
