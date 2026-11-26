@@ -404,6 +404,73 @@ def main():
     print("Phase A: %d base redirects (+%d lower-root->hips for full) "
           % (len(jmap), len(special_joints)))
 
+    # ---- per-bone stray mapping -------------------------------------------
+    # Engine reality: only humanoid bones are animated. Helper bones (arm
+    # twists, AH, yure, ...) inherit their nearest humanoid ancestor's world
+    # transform and add only a static rest offset, so weighting a vertex to a
+    # helper is equivalent to weighting it to that ancestor. Mapping each
+    # helper bone ONCE (instead of a per-vertex nearest pick) keeps every
+    # co-located surface on the same bone: sleeve, bare-arm skin and strap
+    # verts in the same space deform identically instead of shearing apart
+    # when a joint bends (arm-through-sleeve, shirt-through-strap).
+    parent_of = {}
+    for i, n in enumerate(nodes):
+        for c in n.get("children", []):
+            parent_of[c] = i
+
+    def humanoid_ancestor(node_idx):
+        cur = parent_of.get(node_idx)
+        depth = 0
+        while cur is not None and depth < 32:
+            if cur in hu_nodes:
+                return node_to_joint.get(cur)
+            cur = parent_of.get(cur)
+            depth += 1
+        return None
+
+    hu_set_all = set(hu_joints)
+    stray_map = {}
+    kmapped = kfallback = 0
+    for ji in range(len(joints)):
+        if ji in hu_set_all:
+            continue
+        ni = joints[ji]
+        tgt = humanoid_ancestor(ni)
+        if tgt is None:
+            # detached rig (no humanoid ancestor): nearest humanoid bind
+            # position, with the torso/leg/shoulder zone rules applied to
+            # the BONE itself rather than to every vertex
+            best = None
+            bd = None
+            bp = joint_pos.get(ji)
+            if bp is not None:
+                for cj in hu_joints_phaseb:
+                    cp = joint_pos.get(cj)
+                    if cp is None:
+                        continue
+                    if cj in arm_joints and abs(float(bp[0])) < 0.13:
+                        continue
+                    if cj in leg_joints and float(bp[1]) > 0.90:
+                        continue
+                    if cj in sh_joints and abs(float(bp[0])) < 0.09:
+                        continue
+                    d = float(((bp - cp) ** 2).sum())
+                    if bd is None or d < bd:
+                        bd, best = d, cj
+            tgt = best
+        if tgt is not None:
+            stray_map[ji] = tgt
+            kmapped += 1
+        else:
+            kfallback += 1
+    print("stray map: %d helper joints -> humanoid (%d unmapped)"
+          % (kmapped, kfallback))
+    for ji in sorted(stray_map):
+        nm = jname(ji)
+        if any(k in nm for k in ("腕", "ひじ", "手首", "捩", "twist", "Twist",
+                                 "AH", "胸", "arm", "Arm")):
+            print("   %-24s -> %s" % (esc(nm), esc(jname(stray_map[ji]))))
+
     mesh = gltf["meshes"][0]
     trace_verts = {}
     if os.environ.get("TRACE"):
@@ -520,17 +587,22 @@ def main():
                             continue
                         j = tgt
                     agg[j] = agg.get(j, 0.0) + float(Wf[v, k])
-            # Phase B: strays -> zone-restricted nearest
-            stray = 0.0
+            # Phase B: each stray helper bone -> its mapped humanoid ancestor
+            # (per-bone mapping; co-located layers never shear apart)
             for j in list(agg.keys()):
-                if j not in hu_set:
-                    stray += agg.pop(j)
-            if stray > 0.0 and nearest is not None:
-                best = hu_joints_phaseb[int(nearest[v])]
-                agg[best] = agg.get(best, 0.0) + stray
+                if j in hu_set:
+                    continue
+                wstray = agg.pop(j)
+                tgt = stray_map.get(j)
+                if tgt is None and nearest is not None:
+                    tgt = hu_joints_phaseb[int(nearest[v])]
+                if tgt is None:
+                    agg[j] = wstray
+                    continue
+                agg[tgt] = agg.get(tgt, 0.0) + wstray
                 if _tv:
-                    print("TRACE v=%d stray=%.3f transferred to joint %d (%s)"
-                          % (v, stray, best, jname2(best)))
+                    print("TRACE v=%d %.3f %s -> %s"
+                          % (v, wstray, jname2(j), jname2(tgt)))
             # no-arm cloth rule (skirt must never ride the arm chain)
             if no_arm:
                 armslot = [j for j in agg if j in arm_joints]

@@ -39,7 +39,7 @@ b = MateBridge(port=8495); b.connect(); \
 print(b.load(r'assets\models\Alice VRM\Alice.vrm'))"
 ```
 
-## Shared-skin rule (2026-11-26 arm-fix)
+## Shared-skin rule and helper-bone mapping (2026-11-26 arm-fix)
 
 PMX2VRMConverter emits ONE shared skin: every primitive points at the same
 POSITION/JOINTS_0/WEIGHTS_0 accessors. The historical per-material cloth
@@ -49,6 +49,16 @@ body and the last writer wins; the strap pass's arm-strip rule dumped every
 arm-chain weight onto hips (this rig's humanoid has no `chest` bone), which
 was the stretched-forearm defect. `patch_vrm.py` now detects the shared
 accessor and runs the pass-0 pipeline only.
+
+Helper bones (arm twists, AH breast helpers, yure chains, toe/foot D-bones)
+are mapped **per bone, to their first humanoid ancestor**, never per vertex.
+This is lossless for the engine: helper bones are not animated and inherit
+their humanoid parent's world transform plus a static rest offset, so a
+weight on a helper is equivalent to a weight on that ancestor. Per-bone
+mapping keeps every co-located layer (sleeve vs bare arm, shirt vs strap)
+on the same bone, so nothing shears apart when a joint bends. Only detached
+rigs with no humanoid ancestor fall back to a bone-position nearest pick
+with the torso/leg/shoulder zone rules.
 
 ## Notes
 
