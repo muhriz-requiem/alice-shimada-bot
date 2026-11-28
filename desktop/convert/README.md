@@ -103,3 +103,21 @@ with the torso/leg/shoulder zone rules.
   `check_patched.py` for validation). Restoring `imgs/` makes full
   rebuilds equivalent again.
 - The patcher edits skin weights directly in the GLB; no Blender round-trip.
+
+## Printable figure (separate pipeline)
+
+`desktop/convert/printable/` turns the *same* source model into 3D-print
+parts for the Kobra 4 — a different output, not part of the avatar deploy:
+
+- `README.md` — target, material keep/drop list, scale maths, part split,
+  print settings.
+- `build_figure.py` — headless Blender: import VRM, drop the 13 decal and
+  interior materials, scale to 210 mm, voxel remesh (this is what unifies
+  the model's 7,631 disconnected shells), decimate, bisect into parts,
+  export watertight STL.
+- `check_parts.py` — pure-Python STL validator (manifold edges, volume).
+
+Blender is a portable install at `D:\Apps\Blender-5.2.5` with the `vrm`
+extension from `extensions.blender.org`. Output goes to `assets/print/`
+(gitignored).
+

@@ -30,6 +30,7 @@ coverage.xml
 htmlcov/
 
 # --- Third-party binaries (hundreds of MB) ---
+tools/
 ffmpeg_full/
 ffmpeg.zip
 ffmpeg.7z
@@ -96,6 +97,12 @@ assets/models/
 # Owner's captured voice clips + hand-corrected transcripts (privacy)
 stt_eval/clips/
 stt_eval/refs.csv
+
+# --- 3D print exports (regenerated from the VRM; large binaries) ---
+*.stl
+*.3mf
+*.step
+assets/print/
 
 # --- Sync fixes (blanket `data/` above also matches character/data/ and
 #     social/data/) ---
