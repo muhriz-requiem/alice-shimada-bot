@@ -68,6 +68,54 @@ The only reliable statement: solid chunks with enough thickness slice; hair-card
 geometry does not, in any form tried. **That is a representation problem, not a
 repair problem** — the hair needs rebuilding as a few solid clumps, not cleaning.
 
+## Eyes: what the numbers say
+
+Measured on the model at 210 mm (not assumed): each eye decal is
+**7.39 × 6.86 mm**. The eye art lives only in the texture, so it has to be
+applied after printing.
+
+`make_eye_decals.py` writes a 1:1 sheet at a chosen dpi from the model's own
+`Face008_EyeL/EyeR` textures, with a 10 mm scale bar:
+
+```powershell
+python desktop/convert/printable/make_eye_decals.py `
+  "assets/models/Alice VRM/Alice_original.vrm" assets/print/eyes_1to1_600dpi.png `
+  --height 210 --dpi 600
+```
+
+### Socket depth is constrained by the voxel, not by taste
+
+The head is voxel-remeshed at 0.5 mm, so **any indent shallower than ~0.5 mm is
+erased**. This is why the current 0.9 mm carve is too deep to look right.
+
+| Approach | Depth | Verdict |
+|---|---|---|
+| carve before remesh | 0.9 mm | survives but visibly deep |
+| **carve after remesh** | **0.25 mm** | **invisible (0.1 % of height), catches a fine lid shadow** |
+| no socket, decal on a smooth face | 0 | what most garage kits do |
+
+Carving after the remesh means moving `carve_face` to run on the head part
+after its seal remesh, using face marks recomputed in posed+scaled space. That
+is the correct fix and is not implemented yet.
+
+### Insert material
+
+| Material | Thickness | Notes |
+|---|---|---|
+| waterslide decal film | ~0.02 mm | recommended: conforms, no visible edge, no socket needed |
+| 80 gsm paper | ~0.10 mm | needs a 0.15 mm socket + glue; edge shows, hard to cut at 7 mm |
+| photo paper | ~0.20 mm | too thick for a subtle socket |
+
+Printer: laser if available; inkjet decal paper needs a clear coat before
+wetting, or the ink runs.
+
+### Eyelashes
+
+At a 7 mm eye, a lash is 0.2–0.3 mm — below reliable FDM. Better:
+print a **0.4 mm upper-lid ridge** (survives, gives the eyelid a real edge) and
+put the lash line in the decal artwork. A printed lash will either vanish or
+come out as a stringy fringe.
+
 ## Known open issues
 
 1. **Hair does not slice.** Solid cards, alpha-trimmed cards, voxel-fused at
