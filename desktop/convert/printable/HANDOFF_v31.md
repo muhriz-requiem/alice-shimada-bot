@@ -42,8 +42,16 @@ So it **is printable, and the decal placement still works**. That is the good ne
 - **the eye area is two deep sockets with raised rims** - the exact failure mode documented from
   v18 ("dropping the patches and carving printed a skull"). It was told not to create sockets.
 - **the mouth is a protruding muzzle**, not a shallow line.
-- **thin wire-like strands at both temples** (unexplained; not present in v30's head).
 - the jaw/chin mass is heavy, and the neck junction is ragged at the cut.
+
+**Correction (a later session checked vertex by vertex):** the thin strands at the
+temples and the headband arc are present in the **v30 head as well**, so they are
+the source model's temple ribbons/headband, not damage introduced here. An earlier
+draft of this note claimed otherwise and was wrong.
+
+That session also measured the actual shift: `head_v2` pushed the whole mid-face
+forward 1-4 mm, with the nose ~3.5 mm proud, not the 1.4 mm reported by the session
+that built it. Almost nothing outside the eye and mouth area changed.
 
 v30's head was a smooth face with convex lens bulges; that is the correct *base* even though its
 detail was blobby. v31 trades blobbiness for features in the wrong direction.
