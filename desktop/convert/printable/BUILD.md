@@ -1,5 +1,10 @@
 # Canonical build — what was made, with what, and what it printed
 
+> **CURRENT: v19** (`assets/print/v19/`, `manifest.json` beside the parts).
+> Slice-verified: head, torso, legs, skirt, base, backdrop.
+> **Does not slice: hair** — rebuild as solid clumps, not repair.
+> Next work is the prioritised list at the bottom: **Handoff**.
+
 `build.ps1` produces `assets/print/<tag>/` plus a `manifest.json` in that folder
 recording every parameter. Do not edit a build in place; bump the tag.
 
