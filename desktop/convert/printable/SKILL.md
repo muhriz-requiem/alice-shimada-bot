@@ -112,6 +112,19 @@ Point the slicer MCP at the moved exe:
 Always confirm the front axis instead of assuming: compare the eye decal material's
 mean depth to the head centre. Here eyes sit at y = -13.7, so front is -Y.
 
+## Geometry traps (each cost a full rebuild to find)
+
+| Trap | What happened | Rule |
+|---|---|---|
+| front axis | assumed +Y, built the backdrop in front of her face | **the figure faces −Y** — render from ±Y and look before placing anything |
+| spline outlines | Catmull-Rom through 32 points self-intersects 36× at the notches; the concave 300-gon cap then fails to tessellate (615 open edges) | build silhouettes from **prism unions**, not one spline; single n-gon caps, never `tessellate_polygon` |
+| tangent booleans | a tube centred exactly on a face is **silently dropped** by EXACT (775 polys instead of ~5000); sinking it 0.2 mm gave a 400-edge mess | tools must **intersect** the target, never touch it |
+| 2D inset | the miter normal pointed *outward* at sharp tips; the inset loop went to z = −2.3 | verify an inset by **area shrinking**, not by assuming the normal sign |
+| face patches | dropping the eye/mouth decal materials left **holes**, capped flat, then carved → skull | the eye lens (9/10), mouth (3) and highlight (11) **plug openings**; keep them |
+| socket carve | 0.9 mm carve under a 0.5 mm voxel is a crater | with film decals there is **no socket**; depth 0 |
+| thin plate orientation | a 144 × 3 mm panel upright = 541 layers of 3 mm wall | export a `_flat` print copy; keep the assembly copy in the shared frame |
+| multi-extruder time | `time_normal` parses as "44s" for 4 filaments | use per-extruder `filament_g` for cost; ignore the time string |
+
 ## Judging the result (do this, don't infer from numbers)
 
 Numbers lie in both directions: a mesh can be watertight, closed and still be a

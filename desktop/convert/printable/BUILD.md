@@ -15,32 +15,55 @@ powershell -ExecutionPolicy Bypass -File desktop/convert/printable/build.ps1 -Ta
 | voxel | 0.50 mm | 0.35 gave a 0.28 mm median wall |
 | pose | `skip` | world-space aiming, native units, baked before scaling |
 | flat chest | on | bust to 9 mm protrusion, rest pose |
-| socket depth | 0.90 mm | **must exceed the 0.5 mm voxel or it is smoothed away** |
+| socket depth | **0** (v19) | 0.02 mm film needs no seat; see the face section |
+| face patches | eye/mouth/highlight kept | they plug openings in the face skin |
 | hair | 1.1 mm cards, separate part | fused hair hides the face |
 | skirt | rebuilt, 3 tiers, 1.5 mm | source frill cannot be voxelised |
+| props | base + backdrop in the same tag | socket cut from that tag's legs.stl |
 
 ## Parts
 
 | Part | Size (mm) | Notes |
 |---|---|---|
-| head | 37.5 x 29.5 x 38.1 | bald skull; sockets carved |
-| hair | 46.1 x 41.2 x 60.0 | separate piece, glue on |
+| head | 37.5 x 29.5 x 38.1 | eye lens + mouth patch kept; **watertight in v19** |
+| hair | 46.1 x 41.2 x 60.0 | separate piece, glue on; **does not slice** |
 | torso | 56.6 x 90.0 x 111.6 | includes the raised thigh |
 | legs | 55.9 x 98.2 x 56.8 | seam under the skirt hem |
 | skirt | 119.4 x 119.4 x 85.6 | prints as its own piece |
+| base | 149.8 x 143.2 x 4.0 | grass plate, toe socket, backdrop slot |
+| backdrop | 144.0 x 108.2 x 3.0 | flame panel; `_flat.stl` for printing |
+
+## The face is patches, not a surface
+
+The single most important fact about the head. The VRM face has **8,088
+boundary edges**, and the eye and mouth openings are bordered by materials
+13+9/10 and 13+3: the eye lenses, mouth and skin highlight are **separate
+patches that plug holes in the face skin**. Dropping them as "decals" left
+holes, `close_mesh` capped them flat, and the 0.9 mm socket carve dished the eye
+area deeper — the printed head was a skull: two empty sockets and a mouth pit.
+
+v19 keeps 3/9/10/11, carves nothing, and the eye closes with its **lens bulge**
+(7.13 x 6.53 x 2.85 mm) for the waterslide decal to sit on. Head went from 3
+non-manifold edges to watertight. Compare
+`assets/print/renders_v18/face_compare.png`.
+
+Still wrong on the face: the bangs are card geometry cutting across it, the nose
+is a thin fin, and there is no brow/mouth line (they are paint or decal).
 
 ## Real sliced numbers (Anycubic Slicer Next 2.0.0.7, Kobra 4, 0.20 mm)
 
 Sliced through `anycubic_mcp.slicer.slice_models` so the errors are structured
-rather than parsed from console text.
+rather than parsed from console text. v19 re-sliced after the face change:
 
 | Part | Time | Filament | Layers | Status |
 |---|---|---|---|---|
-| head | 28m 19s | 5.11 g | 191 | slices |
-| torso | 1h 42m | 22.21 g | 558 | slices |
+| head | 29m 12s | 5.35 g | 191 | slices (v19, lens bulges included) |
+| torso | 1h 42m 49s | 22.21 g | 558 | slices |
 | legs | 38m 27s | 5.30 g | 284 | slices |
-| skirt | 2h 36m | 54.52 g | 424 | slices at **1.0 mm voxel solid** |
+| skirt | 2h 36m 30s | 54.52 g | 424 | slices at **1.0 mm voxel solid** |
 | hair | - | - | - | **fails to slice in 7 forms** (representation problem) |
+| base | 1h 20m | 50.87 g | 20 | slices |
+| backdrop | 31m 44s | 16.57 g | 15 | slices **only face-down** (`_flat`) |
 
 The estimated total from `check_parts.py` (~112 g) was ~3x the real 33 g for the
 three solid parts, plus 54 g for a solid skirt. Trust the slicer, not the model.
@@ -104,25 +127,22 @@ PNG's dpi tag is only a hint that most print dialogs ignore, which is exactly
 how a 1:1 sheet ends up 3 % off; the PDF page is 210 × 297 mm, so "actual size"
 is genuinely 1:1. The 10 × 1 mm bar is there to prove it with calipers.
 
-### Socket depth is constrained by the voxel, not by taste
+### No socket. Settled in v19.
 
-The head is voxel-remeshed at 0.5 mm, so **any indent shallower than ~0.5 mm is
-erased**. This is why the current 0.9 mm carve is too deep to look right.
+The head is voxel-remeshed at 0.5 mm, so any indent shallower than ~0.5 mm is
+erased, and a deeper one is a crater. Since the eyes are 0.02 mm waterslide
+film, the socket was pure damage: `carve_face` now defaults to depth 0 and is
+skipped entirely at 0.
+
+The eye does not need a seat because the **lens geometry is kept** (material
+9/10) — the printed face already has the eyeball bulge, and the film conforms to
+it. See "The face is patches, not a surface".
 
 | Approach | Depth | Verdict |
 |---|---|---|
-| carve before remesh | 0.9 mm | survives but visibly deep |
-| **carve after remesh** | **0.25 mm** | **invisible (0.1 % of height), catches a fine lid shadow** |
-| no socket, decal on a smooth face | 0 | what most garage kits do |
-
-Carving after the remesh means moving `carve_face` to run on the head part
-after its seal remesh, using face marks recomputed in posed+scaled space. That
-is the correct fix and is not implemented yet.
-
-With 0.02 mm waterslide film **no socket is needed at all** — the film follows
-the lens curvature. The post-remesh carve is only worth doing if a thicker
-insert (paper, a printed disc) is chosen, so it is deferred rather than
-blocking.
+| carve before remesh | 0.9 mm | **dead** — printed a skull; removed in v19 |
+| carve after remesh | 0.25 mm | only if a thick insert (paper/disc) is ever used |
+| no socket, film on the lens | 0 | **what v19 does** |
 
 ### Insert material: white film, not clear
 
@@ -280,24 +300,86 @@ Grey Workbench renders hid this; colour does not. The card structure reads as
 torn foil across the back of the head. Another reason the hair has to be
 rebuilt as solid clumps rather than repaired.
 
+## Handoff: what to build next, in order
+
+Goal is the Kotobukiya 1/7 Alice Shimada (2017). Reference photo at
+`assets/print/ref/PVC9961-1.jpg` (downloaded, not committed; re-fetch from
+`https://otakuhq.com/archive/PVC9961-1.jpg`). Every item below is a **new build
+tag**; never edit a tag in place.
+
+### 1. Hair as solid clumps — the only part that cannot print, and the worst-looking
+
+Eliminated by control: thickness (1.5 and 0.8 mm plates slice), size, position,
+part count, non-manifold count (0 and still failed), hollow-vs-solid. Cards do
+not survive this slicer in any form; **rebuild, don't repair**.
+
+Build 6–9 closed clumps as swept profiles along guide curves (`bmesh` loft,
+both ends capped, ≥1.5 mm thick, then one voxel union at 0.4–0.5 mm):
+
+| clump | count | notes |
+|---|---|---|
+| bangs | 3–4 | must stay **out of** x ±10, z 172..192 in front, or they cut the face |
+| side locks | 2 | fall in front of the shoulders |
+| back mass | 1 | covers the nape |
+| twin-tail | 1–2 | the signature silhouette, curves out to +x |
+
+Acceptance: slices on the Kobra profile, `check_parts` watertight, and the front
+render shows the eyes.
+If one clump also fails, test 1 then 2 clumps to find the minimal failing unit
+before rebuilding again — that isolates whether the class is the problem or the
+combination.
+
+### 2. Face finishing
+
+Bangs off the eyes (from item 1), and soften the nose: it prints as a thin fin
+because the source nose is a wedge; smooth it in native units with a region
+restricted Laplacian, the same way `smooth_crotch` works.
+
+Then a **face decal sheet** at 1:1 (extends `make_eye_decals.py`): eyes, brows
+(material 12), mouth (3), cheek blush (from 4). Same A4-PDF-with-a-scale-bar
+approach as the eyes. The printed face is skin-only; nothing on it is coloured.
+
+### 3. Boko, hugged
+
+Biggest likeness gap. Requires an arm pose first: both upper arms down/forward,
+forearms up and inward so the hands meet in front of the chest (the current
+`skip` pose has open palms at the hips). Then a bear ~45 mm in the crook of the
+arms with bandage wraps, stitched eye patch and a paw pad.
+
+Acceptance: bear is a closed solid that slices; no self-intersection with the
+torso; hands actually touch the bear (it is a separate glue-on part).
+
+### 4. Bear-head relief on the base
+
+Tan insert, ~40 mm: head disc, 2 ears, snout, dark eye patch, 3 stitch dashes,
+bandage band. Base gets a 1 mm pocket so the insert registers and can be printed
+in a second colour. Acceptance: both slice; the insert drops into the pocket
+flush.
+
+### 5. Backdrop art
+
+1:1 A4 decal: maroon border following the panel silhouette and the two bear
+outlines, over the pink field. The panel geometry is done; this is ink.
+
+### 6. Garment split (only if 4-colour printing is wanted)
+
+The torso is blouse + pinafore + skin as one solid, and the legs are stockings +
+shoes. Splitting them by garment is a geometry job (each region needs a closed
+solid), not a slicer setting. Without it, 4 colours only buy the four big
+separate parts (skirt, hair, base, backdrop).
+
 ## Known open issues
 
-1. **Hair does not slice.** Solid cards, alpha-trimmed cards, voxel-fused at
-   0.3/0.6/1.0 and a single card all return `exit_code -100
-   "found slicing or export error"`. A flat 1.5 mm plate and a 0.8 mm plate slice
-   fine, so it is not thinness; solid chunks all slice. Needs either a rebuild as
-   a few solid clumps, or investigation in the GUI where the error is visible.
-2. **Skirt must be a solid.** The thin-shell version fails; the voxel-solid
-   version slices at 54.5 g. `make_skirt` should remesh before export.
-3. Non-manifold edges are 2-11 per part and are treated as acceptable without a
-   decision. The three that slice prove it is tolerable in practice.
-4. Silhouette has never been compared to the reference numerically; likeness is
+1. **Hair does not slice** — see handoff item 1.
+2. Non-manifold edges are 0–11 per part. head/legs are watertight in v19; torso,
+   skirt and hair are not, and all still slice except hair.
+3. Silhouette has never been compared to the reference numerically; likeness is
    eyeballed only.
-5. **Boko is not modelled.** The reference has her hugging a teddy bear and the
-   base carries a tan bear-head relief. Both are absent; the VRM's arms hang at
-   her hips with open palms, so a hugging bear needs an arm pose change first.
-6. **Backdrop art is not done.** Geometry only: the pink field, maroon border
-   and two bear outlines are paint/decal work, and no art sheet exists yet.
-7. The base is 50.9 g — heavier than the entire body (32.6 g) because a 4 mm
+4. **Boko is not modelled**, and the arms are posed for open palms, not hugging.
+5. **Backdrop art is not done**; the panel is geometry only.
+6. The base is 50.9 g — heavier than the entire body (32.6 g) because a 4 mm
    plate at 3 walls is mostly solid. 3 mm would save ~15 g at the cost of 1 mm
    of socket depth.
+7. No brow or mouth line on the printed face; both must come from the decal.
+8. **Multi-colour needs the garment split** — measured at 4.1× filament for
+   interleaved colours on one plate.

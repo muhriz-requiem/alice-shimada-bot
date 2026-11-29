@@ -1,9 +1,13 @@
 """Headless VRM -> printable figure parts.
 
 Pipeline:
-  import VRM -> drop decal/interior materials -> scale to print size (mm)
-  -> voxel remesh (unifies the 7,631 shells) -> decimate -> boolean-intersect
-  into parts -> watertight STL per part
+  import VRM -> drop decal/interior materials -> body edits (bust, crotch)
+  -> pose + bake -> scale to print size (mm) -> voxel remesh (unifies the 7,631
+  shells) -> boolean-intersect into parts -> watertight STL per part
+
+Face: the eye lenses (9/10), mouth (3) and highlight (11) are KEPT. They are
+patches that plug openings in the face skin; dropping them prints a skull.
+No socket is carved - the waterslide film sits on the lens bulge.
 
 Everything after import is in MILLIMETRES as Blender units, because slicers
 read STL as 1 unit = 1 mm. Do not switch this back to metres.

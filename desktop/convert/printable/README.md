@@ -47,7 +47,8 @@ Drop, with reason:
 | Material | What it is | Why it goes |
 |---|---|---|
 | 1, 2 | bust alpha overlays | 2-D decals, exactly the coplanar class of bug we fixed on the straps |
-| 3, 9, 10, 11, 12 | eye L/R, skin highlight, eyebrows, mouth | flat decals; replaced by sculpted sockets + waterslide decals |
+| 3, 9, 10, 11 | eye L/R, skin highlight, mouth | **KEPT in v19** - they plug openings in the face skin; dropping them printed a skull |
+| 12 | eyebrows | flat overlay; painted/decal |
 | 6 | `nip_02` | decal |
 | 14, 15 | `kupa2`, `kupa2_1` | surface decal layer |
 | 18, 19 | pants, bra | interior geometry nobody will see; only adds remesh noise |
@@ -71,12 +72,13 @@ coincident inner walls, which is the strap z-fight at scale. Instead:
    resolve*, so the remesh costs no visible detail — the "remesh looks blobby"
    advice applies to 1 mm+ voxels, not this.
 4. Smooth (Corrective Smooth) on the face only, 2 iterations.
-5. Sculpt eye sockets 0.4–0.5 mm deep + an upper-lid ridge. Keep it shallow:
-   the decal sits on top of it.
+5. **No socket (v19).** Keep the eye-lens and mouth patches so the face closes
+   with its own curvature; the waterslide film sits on the lens bulge. A carve
+   under the 0.5 mm voxel is a crater, not a seat.
 6. Bisect into parts (below). Blender `bmesh.ops.bisect_plane` + fill.
 
-Hair exception: remesh the hair separately at 0.30 mm so overlapping cards fuse
-into readable clumps instead of staying as thousands of coincident ribbons.
+Hair: remeshing cards does **not** work (see BUILD.md, 7 forms fail to slice).
+Build solid clumps instead.
 
 ## Voxel size: 0.50 mm, on evidence
 
