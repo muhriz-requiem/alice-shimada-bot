@@ -70,18 +70,39 @@ repair problem** — the hair needs rebuilding as a few solid clumps, not cleani
 
 ## Eyes: what the numbers say
 
-Measured on the model at 210 mm (not assumed): each eye decal is
-**7.39 × 6.86 mm**. The eye art lives only in the texture, so it has to be
-applied after printing.
+Measured on the model at 210 mm (not assumed): each eye lens is
+**7.13 × 6.53 mm** (X × Y). The extra 2.85 mm in Z is the *bulge* of the curved
+lens, not height — an earlier 7.39 × 6.86 came from projecting that curved
+patch with PCA, which inflates both axes. VRM is Y-up; use X and Y.
 
-`make_eye_decals.py` writes a 1:1 sheet at a chosen dpi from the model's own
-`Face008_EyeL/EyeR` textures, with a 10 mm scale bar:
+### Use the anime art, not the VRM texture
+
+The VRM eye material is a full brown iris with **no sclera and no lashes** —
+verified by dumping `Face008_EyeL/EyeR` (256², iris only) and the face texture
+(`Face008_Skin` has eyelid shading and blush, nothing white). A decal from the
+model's own art therefore prints as brown discs with no whites.
+
+`assets/../aliceShimadaEyes.png` supplies the sclera, lash line and highlights.
+It is a mirrored L/R pair (mirror-diff 21.7 vs 84.0 direct), 233 × 183 px per
+eye = **830 dpi at 7.13 mm**, so 600 dpi wastes nothing. Its 1.27:1 aspect
+gives **7.13 × 5.60 mm**, sitting inside the 6.53 mm lens with ~0.45 mm of skin
+above and below.
 
 ```powershell
+# preferred: anime art (sclera + lashes + highlights)
 python desktop/convert/printable/make_eye_decals.py `
-  "assets/models/Alice VRM/Alice_original.vrm" assets/print/eyes_1to1_600dpi.png `
-  --height 210 --dpi 600
+  --art D:\aliceShimadaEyes.png assets/print/eyes_anime_1to1_600dpi.png --dpi 600
+
+# fallback: model's own iris-only art, drawn at the lens size
+python desktop/convert/printable/make_eye_decals.py `
+  "assets/models/Alice VRM/Alice_original.vrm" `
+  assets/print/eyes_vrm_1to1_600dpi.png --height 210 --dpi 600
 ```
+
+Each run writes a PNG **and an A4 PDF with the sheet at absolute size**. A
+PNG's dpi tag is only a hint that most print dialogs ignore, which is exactly
+how a 1:1 sheet ends up 3 % off; the PDF page is 210 × 297 mm, so "actual size"
+is genuinely 1:1. The 10 × 1 mm bar is there to prove it with calipers.
 
 ### Socket depth is constrained by the voxel, not by taste
 
@@ -98,13 +119,23 @@ Carving after the remesh means moving `carve_face` to run on the head part
 after its seal remesh, using face marks recomputed in posed+scaled space. That
 is the correct fix and is not implemented yet.
 
-### Insert material
+With 0.02 mm waterslide film **no socket is needed at all** — the film follows
+the lens curvature. The post-remesh carve is only worth doing if a thicker
+insert (paper, a printed disc) is chosen, so it is deferred rather than
+blocking.
+
+### Insert material: white film, not clear
 
 | Material | Thickness | Notes |
 |---|---|---|
-| waterslide decal film | ~0.02 mm | recommended: conforms, no visible edge, no socket needed |
+| **white** waterslide film | ~0.02 mm | **recommended**: the sclera is white and the film is already white; conforms to the lens, no socket needed |
+| clear waterslide film | ~0.02 mm | **wrong here**: consumer printers cannot print white, so the sclera would be clear and read as skin |
 | 80 gsm paper | ~0.10 mm | needs a 0.15 mm socket + glue; edge shows, hard to cut at 7 mm |
 | photo paper | ~0.20 mm | too thick for a subtle socket |
+
+A white sclera is invisible against white film, so the sheet draws a **0.08 mm
+grey cut line just outside the silhouette**: you cut on the line, which leaves a
+<0.1 mm white border that hides the ink edge instead of creating one.
 
 Printer: laser if available; inkjet decal paper needs a clear coat before
 wetting, or the ink runs.
@@ -114,7 +145,8 @@ wetting, or the ink runs.
 At a 7 mm eye, a lash is 0.2–0.3 mm — below reliable FDM. Better:
 print a **0.4 mm upper-lid ridge** (survives, gives the eyelid a real edge) and
 put the lash line in the decal artwork. A printed lash will either vanish or
-come out as a stringy fringe.
+come out as a stringy fringe. The anime art already carries the lash line, so
+no lash geometry is needed for the decal route.
 
 ## Known open issues
 
