@@ -1,9 +1,10 @@
 # Canonical build — what was made, with what, and what it printed
 
-> **CURRENT: v19** (`assets/print/v19/`, `manifest.json` beside the parts).
-> Slice-verified: head, torso, legs, skirt, base, backdrop.
-> **Does not slice: hair** — rebuild as solid clumps, not repair.
-> Next work is the prioritised list at the bottom: **Handoff**.
+> **CURRENT: v23** (`assets/print/v23/`, `manifest.json` beside the parts).
+> Slice-verified: head, torso, legs, skirt, base, backdrop, **hair**.
+> Hair rebuilt as solid clumps in v20 (`make_hair.py`); nose softened in v23.
+> Face decal sheet: `make_face_decals.py` → `assets/print/face_1to1_600dpi.pdf`.
+> Next work is the prioritised list at the bottom: **Handoff** (Boko next).
 
 `build.ps1` produces `assets/print/<tag>/` plus a `manifest.json` in that folder
 recording every parameter. Do not edit a build in place; bump the tag.
@@ -62,11 +63,11 @@ rather than parsed from console text. v19 re-sliced after the face change:
 
 | Part | Time | Filament | Layers | Status |
 |---|---|---|---|---|
-| head | 29m 12s | 5.35 g | 191 | slices (v19, lens bulges included) |
+| head | 29m 6s | 5.34 g | 191 | slices (v23, lens bulges + softened nose) |
 | torso | 1h 42m 49s | 22.21 g | 558 | slices |
 | legs | 38m 27s | 5.30 g | 284 | slices |
 | skirt | 2h 36m 30s | 54.52 g | 424 | slices at **1.0 mm voxel solid** |
-| hair | - | - | - | **fails to slice in 7 forms** (representation problem) |
+| hair | 1h 7m 47s | 12.93 g | 373 | **slices in v20** as solid clumps (cards never did) |
 | base | 1h 20m | 50.87 g | 20 | slices |
 | backdrop | 31m 44s | 16.57 g | 15 | slices **only face-down** (`_flat`) |
 
@@ -84,6 +85,10 @@ three solid parts, plus 54 g for a solid skirt. Trust the slicer, not the model.
 | 1.5 mm and 0.8 mm flat plates | slice |
 | hair: solid cards 1.1 / 0.6 mm, single card, fused 0.3 / 0.6 / 1.0, legacy remesh | all fail |
 | hair after the print3d clean operator (**0 non-manifold, watertight**) | **still fails** |
+| hair as closed clumps + solidified skull cap, voxel union 0.45 (v20) | **slices**, watertight, 1h 7m 47s / 12.93 g / 373 layers |
+| nose region Laplacian, 8 iters factor 0.6 (v21) | **fails**: protrusion 20.69 → 20.97 mm (up), head volume 11.4 → 7.1 cm³, 2 valence-36 zipper edges. A Laplacian can invert a thin wedge (tip past its base) and self-intersect the face shell |
+| nose clamp to bump, cheek-plane base, unsaturated weight (v22) | safe (volume 11.4, watertight) but partial: 20.69 → 19.29 mm; tip weight < 1 and cap base recessed |
+| nose clamp, local-plane base + saturated weight (v23) | safe, 20.69 → 19.01 mm; blade → softer ridge (see `face_nose_compare.png`). **Accepted**; region overlaps inner eye lens so finer isolation unreliable — defer to paint |
 
 Eliminated one at a time by a control: thickness, size, position, part count,
 non-manifold edge count, and hollow-vs-solid. A falsified rule is recorded here
@@ -95,6 +100,39 @@ so it is not proposed again:
 The only reliable statement: solid chunks with enough thickness slice; hair-card
 geometry does not, in any form tried. **That is a representation problem, not a
 repair problem** — the hair needs rebuilding as a few solid clumps, not cleaning.
+
+**Confirmed in v20:** the clump rebuild slices. The rule that survived every
+control is therefore about *representation*, and the clump form satisfies it:
+closed swept solids (elliptical rings lofted along guide curves, n-gon caps)
+plus a cap copied from the head's own surface and solidified 2 mm, all unioned
+by one 0.45 mm voxel remesh. Watertight, 165,780 tris, 17.8 cm³.
+
+## Hair as solid clumps (v20, `make_hair.py`)
+
+Shape taken from the Kotobukiya reference photos (9 angles, incl. back and
+closeups): skull-hugging cap + headband arc, 4 pointed bang locks, 2 chin-length
+side locks, wide back mass with grooves and 6 long wavy hem locks, one
+ribbon-tied twin-tail on her left (+X) with a sub-strand, temple ribbons.
+
+| element | count | placement rule (measured, print mm) |
+|---|---|---|
+| cap | 1 | head faces outside a curved face window (hairline z = 200 − 0.015 x²), solidified 2 mm plain offset |
+| headband | 1 | arc at skull top + 2.4 (above the cap outer surface, else buried) |
+| bangs | 4 | centre pair tips z 192.8 (eye box is z 172..192, \|x\| < 10); outer pair \|x\| > 10 below 192; proud of cap outer, overlapping at the hairline |
+| side locks | 2 | anchored at measured side surface, chin length z 170 |
+| back mass + grooves | 1 + 3 | convex blow-out in +Y/+X; first rings inside the cap so it emerges on a curve |
+| hem locks | 6 | 15-21 mm, S-curved, varying length (reference locks are long, not cones) |
+| twin-tail + sub | 2 | knot at measured +X side surface; S-curve out/down, tip flick |
+| ribbons | 2 | knot + 2 fanned wings + hanging tail, ≥1.5 mm thick |
+
+Anchors come from `front_y / side_x / top_z` measured on the exported head, so
+the hair fits this build's posed (slightly yawed) skull exactly. Every solid's
+bbox is logged before the union; a 183 mm-wide "hair" in the first build was one
+solidify miter spike, found that way.
+
+Acceptance met: slices (1h 7m 47s / 12.93 g / 373 layers), watertight, front
+render shows both eyes, matched-scale silhouette comparison against reference
+03/05/07 in `assets/print/renders_hair_clumps/sil_compare_final.png`.
 
 ## Eyes: what the numbers say
 
@@ -312,37 +350,27 @@ Goal is the Kotobukiya 1/7 Alice Shimada (2017). Reference photo at
 `https://otakuhq.com/archive/PVC9961-1.jpg`). Every item below is a **new build
 tag**; never edit a tag in place.
 
-### 1. Hair as solid clumps — the only part that cannot print, and the worst-looking
+### 1. Hair as solid clumps — DONE in v20 (`make_hair.py`)
 
-Eliminated by control: thickness (1.5 and 0.8 mm plates slice), size, position,
-part count, non-manifold count (0 and still failed), hollow-vs-solid. Cards do
-not survive this slicer in any form; **rebuild, don't repair**.
+Slices, watertight, eyes visible, silhouette compared. See "Hair as solid
+clumps" above. Remaining likeness work on the hair is paint (blonde, black
+band/ribbons), not geometry.
 
-Build 6–9 closed clumps as swept profiles along guide curves (`bmesh` loft,
-both ends capped, ≥1.5 mm thick, then one voxel union at 0.4–0.5 mm):
+### 2. Face finishing — sheet DONE, nose in v21
 
-| clump | count | notes |
-|---|---|---|
-| bangs | 3–4 | must stay **out of** x ±10, z 172..192 in front, or they cut the face |
-| side locks | 2 | fall in front of the shoulders |
-| back mass | 1 | covers the nape |
-| twin-tail | 1–2 | the signature silhouette, curves out to +x |
+Bangs clear of the eyes (v20). The **face decal sheet** exists:
+`make_face_decals.py` → `assets/print/face_1to1_600dpi.png/.pdf` with eyes
+(anime art), brows (VRM ink sized through its UV span: 6.34 × 0.60 mm), a drawn
+smile (the VRM mouth texture is an opaque atlas, not ink) and reference-style
+diagonal blush strokes. Same cut line / caliper bar / A4-absolute-size approach.
 
-Acceptance: slices on the Kobra profile, `check_parts` watertight, and the front
-render shows the eyes.
-If one clump also fails, test 1 then 2 clumps to find the minimal failing unit
-before rebuilding again — that isolates whether the class is the problem or the
-combination.
-
-### 2. Face finishing
-
-Bangs off the eyes (from item 1), and soften the nose: it prints as a thin fin
-because the source nose is a wedge; smooth it in native units with a region
-restricted Laplacian, the same way `smooth_crotch` works.
-
-Then a **face decal sheet** at 1:1 (extends `make_eye_decals.py`): eyes, brows
-(material 12), mouth (3), cheek blush (from 4). Same A4-PDF-with-a-scale-bar
-approach as the eyes. The printed face is skin-only; nothing on it is coloured.
+Nose: `--smooth-nose` (v23, accepted). v21's region Laplacian was falsified
+(inverted the wedge, zippered the head); v22/v23 clamp the fin back to a gaussian
+bump over a measured face plane — backward-only, bounded, cannot invert. v23
+turns the blade into a softer ridge (`assets/print/face_nose_compare.png`).
+Caveat: the nose band overlaps the inner-lower eye lens, so automated isolation
+is unreliable at 0.5 mm; any further nose refinement is paint/decal work, not
+another geometry pass.
 
 ### 3. Boko, hugged
 

@@ -170,6 +170,76 @@ def smooth_crotch(obj, z0=70.0, z1=104.0, x_max=16.0, iterations=10,
     log(f"crotch smoothed: {len(sel)} verts, {iterations} bmesh iters")
 
 
+def smooth_nose(obj, front_sign, sf, z0=1.168, z1=1.194, x_max_mm=4.5,
+                front_min=0.075, bump_mm=1.0):
+    """The source nose is a wedge that prints as a thin fin.
+
+    v21 tried a region Laplacian and FALSIFIED it: protrusion went UP
+    (20.69 -> 20.97 mm), head volume collapsed 11.4 -> 7.1 cm3 and the remesh
+    zippered two valence-36 edges. A Laplacian can invert a thin wedge (tip
+    pushed past its base), self-intersecting the face shell. Do not retry it.
+
+    v22 instead CLAMPS the fin back to a controlled rounded bump over the local
+    cheek plane: each selected vert moves backward only, by w * max(0, depth -
+    cap), where cap = cheek plane + a gaussian bump. Bounded and monotone, so
+    it cannot invert or self-intersect. The band sits between the mouth mark
+    (z 1.161) and the eye marks (z 1.198); only front-facing verts are touched.
+    """
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    x_max = x_max_mm / sf
+    zc = (z0 + z1) / 2.0
+    half = max(1e-6, (z1 - z0) / 2.0)
+
+    sel = {}
+    for v in bm.verts:
+        if not (z0 <= v.co.z <= z1):
+            continue
+        if front_sign * v.co.y < front_min:
+            continue
+        ax = abs(v.co.x)
+        if ax > x_max:
+            continue
+        fx = max(0.0, 1.0 - (ax / x_max) ** 2)
+        fz = max(0.0, 1.0 - (abs(v.co.z - zc) / half) ** 2)
+        # saturate the core at 1 so the fin tip is fully clamped; v22's plain
+        # fx*fz left the tip (near a band edge) only partly moved
+        w = min(1.0, fx * fz * 2.5)
+        if w > 0.02:
+            sel[v] = w
+    if not sel:
+        bm.free()
+        log("nose region empty; nothing smoothed")
+        return
+
+    # local central-face plane just outside the nose (|x| 3-5 mm). v22 used the
+    # cheek (|x| 6-10) which recedes ~4 mm, so its cap dished the target.
+    cheek = [front_sign * v.co.y for v in bm.verts
+             if z0 <= v.co.z <= z1
+             and 3.0 / sf <= abs(v.co.x) <= 5.0 / sf
+             and front_sign * v.co.y > front_min]
+    plane = sum(cheek) / len(cheek) if cheek else front_min
+    before = max(front_sign * v.co.y for v in sel) * sf
+    moved = 0
+    for v, w in sel.items():
+        gx = math.exp(-((v.co.x / (2.5 / sf)) ** 2))
+        gz = math.exp(-(((v.co.z - zc) / (half * 0.8)) ** 2))
+        cap = plane + (bump_mm / sf) * gx * gz
+        d = front_sign * v.co.y
+        if d > cap:
+            v.co.y -= front_sign * w * (d - cap)
+            moved += 1
+    after = max(front_sign * v.co.y for v in sel) * sf
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"nose clamped to bump: {moved}/{len(sel)} verts, cheek plane "
+        f"{plane * sf:.2f} mm, protrusion {before:.2f} -> {after:.2f} mm "
+        f"(target <= {plane * sf + bump_mm:.2f})")
+
+
 FACE_MARKS = {"eye_l": 9, "eye_r": 10, "mouth": 3}
 
 
@@ -449,6 +519,24 @@ def thicken_hair(obj, thickness_mm, hair_voxel_mm=0.0, join=True):
     # (12.6 -> 4.1 cm3) and the slicer still rejected it. Manifoldness is not
     # the cause; do not re-add this.
     return hair
+
+
+def strip_hair(obj):
+    """Remove the hair cards entirely (clump mode). The cards are a separate
+    shell cloud; deleting them leaves the skull untouched, and make_hair.py
+    rebuilds the hair as closed solids from the exported head."""
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    drop = [f for f in bm.faces if f.material_index in HAIR_MATERIALS]
+    bmesh.ops.delete(bm, geom=drop, context="FACES")
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"hair cards stripped for clump rebuild: {len(drop)} faces")
 
 
 def strip_materials(obj):
@@ -768,10 +856,17 @@ def main():
                     help="alpha threshold for trimming hair card outlines")
     ap.add_argument("--no-hair-trim", action="store_true",
                     help="keep full hair cards instead of alpha-trimming them")
+    ap.add_argument("--hair-clumps", action="store_true",
+                    help="rebuild hair as closed solid clumps (make_hair.py) "
+                         "instead of solidified cards; cards do not slice")
+    ap.add_argument("--clump-voxel", type=float, default=0.45,
+                    help="mm; voxel union size for the clump hair")
     ap.add_argument("--flat-chest", action="store_true",
                     help="flatten the bust before posing (rest-pose pass)")
     ap.add_argument("--no-crotch", action="store_true",
                     help="skip smoothing the modelled crotch bulge")
+    ap.add_argument("--smooth-nose", action="store_true",
+                    help="round the wedge nose fin (region Laplacian, rest pose)")
     # 0 by default: waterslide film is 0.02 mm and needs no seat. A carve
     # shallower than the 0.5 mm voxel is erased anyway, and a deeper one is
     # exactly the crater that made the face read as a skull.
@@ -803,14 +898,20 @@ def main():
             f"{args.voxel:.2f} mm - must be larger to survive)")
     if not args.no_crotch:
         smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
+    if args.smooth_nose:
+        smooth_nose(obj, front_sign, sf)
     if args.pose:
         pose_and_bake(obj, args.pose)
 
     prepare(obj, args.height)
-    if not args.no_hair_trim:
-        trim_hair_alpha(obj, args.hair_alpha)
-    hair_obj = thicken_hair(obj, args.hair_thickness, args.hair_voxel,
-                            join=args.hair_fused)
+    hair_obj = None
+    if args.hair_clumps:
+        strip_hair(obj)
+    else:
+        if not args.no_hair_trim:
+            trim_hair_alpha(obj, args.hair_alpha)
+        hair_obj = thicken_hair(obj, args.hair_thickness, args.hair_voxel,
+                                join=args.hair_fused)
     skirt_obj = None
     if not args.no_skirt:
         cx, cy = waist_center(obj)
@@ -843,6 +944,16 @@ def main():
 
     if skirt_obj is not None:
         export_obj(skirt_obj, os.path.join(args.out, "skirt.stl"))
+    if args.hair_clumps:
+        # clumps are anchored to the exported head's own surface, so they fit
+        # this build's posed skull exactly (the head is deterministic for a
+        # given parameter set)
+        from make_hair import build_hair
+        before = set(bpy.data.objects)
+        bpy.ops.wm.stl_import(filepath=os.path.join(args.out, "head.stl"))
+        head = next(o for o in set(bpy.data.objects) - before
+                    if o.type == "MESH")
+        hair_obj = build_hair(head, args.clump_voxel)
     if hair_obj is not None:
         export_obj(hair_obj, os.path.join(args.out, "hair.stl"))
 

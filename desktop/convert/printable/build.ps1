@@ -24,7 +24,10 @@ $params = [ordered]@{
     flat_chest      = $true
     socket_depth_mm = 0.0        # waterslide film needs no seat
     crotch_smooth   = $true
-    hair_thickness  = 1.1
+    nose_smooth     = $true      # v21: round the wedge nose fin
+    hair_mode       = "clumps"   # v20: closed solids, cards do not slice
+    hair_clump_voxel = 0.45
+    hair_thickness  = 1.1        # legacy card mode only
     hair_separate   = $true
     skirt_rebuild   = $true
     skirt_thickness = 1.5
@@ -40,8 +43,8 @@ Remove-Item (Join-Path $out '*.stl') -ErrorAction SilentlyContinue
 Write-Host "building $Tag ..."
 & $blender -b --python (Join-Path $tools 'build_figure.py') -- `
     --vrm $vrm --out $out --height $Height --pose skip `
-    --flat-chest --socket-depth 0 --hair-thickness 1.1 `
-    --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|Error|SANITY'
+    --flat-chest --socket-depth 0 --smooth-nose --hair-clumps --clump-voxel 0.45 `
+    --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|\[hair\]|Error|SANITY'
 if ($LASTEXITCODE -ne 0) { throw "build_figure failed (exit $LASTEXITCODE)" }
 
 # props go into the same tag so a tag is a complete, printable set. The base's

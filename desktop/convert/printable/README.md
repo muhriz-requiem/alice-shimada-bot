@@ -38,7 +38,7 @@ The VRM is the same character in the same costume as the reference sculpt:
 | B/W striped thigh-highs | 16,17 `arisu_cm3d2_03` | reuse |
 | black mary-janes | 22 `Dress_cmo_001_z4_shoe` | reuse |
 | blonde hair, headband | 7,8 | reuse geometry, rebuild as solid |
-| face | 4 (shell) + 3,9–13 (decals) | keep shell, drop decals |
+| face | 4/13 (shell) + 3,9,10,11 (patches) | keep shell AND patches (they plug openings); 12 brows decal |
 
 ## Material keep/drop for a solid print
 

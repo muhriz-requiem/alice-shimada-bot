@@ -124,6 +124,10 @@ mean depth to the head centre. Here eyes sit at y = -13.7, so front is -Y.
 | socket carve | 0.9 mm carve under a 0.5 mm voxel is a crater | with film decals there is **no socket**; depth 0 |
 | thin plate orientation | a 144 × 3 mm panel upright = 541 layers of 3 mm wall | export a `_flat` print copy; keep the assembly copy in the shared frame |
 | multi-extruder time | `time_normal` parses as "44s" for 4 filaments | use per-extruder `filament_g` for cost; ignore the time string |
+| solidify even-offset on a jagged rim | the miter divides by cos(normal angle); cap-rim corners spiked vertices to x = −140 (183 mm "hair") | thickening an open patch: **plain normal offset**, never `use_even_offset`; the voxel union cleans the rim |
+| proud features buried in a shell | headband at skull+0.4 and bangs at surface−1 sat **inside** the 2 mm cap shell and vanished | place proud features relative to the shell **outer** surface; log each solid's bbox before unioning |
+| cap rim reads as a brim | a horizontal face-window rim + buried bangs showed a shelf and 4 mm tips | curved hairline (z = f(x)) + bangs proud of the shell and overlapping at the hairline |
+| overlay quad ≠ ink | brow quad measures 9.19 mm but its ink is 6.34 mm; the mouth "patch" is a 20.5 mm plug and its texture an opaque atlas | size decals from the **ink pixel box mapped through the UV span**; draw ink the model does not have |
 
 ## Judging the result (do this, don't infer from numbers)
 
