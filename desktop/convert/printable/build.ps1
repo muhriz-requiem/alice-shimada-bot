@@ -1,0 +1,62 @@
+# Canonical build. Any change to these flags is a NEW build tag; do not edit in
+# place. Writes the parameters next to the output so a directory is never
+# ambiguous about how it was made.
+param(
+    [string]$Tag = "v16",
+    [string]$Height = "210"
+)
+
+$ErrorActionPreference = "Continue"   # native tools write warnings to stderr;
+                                      # judge success by exit code, not by stderr
+$repo    = "D:\AliceShimadaBot"
+$blender = "D:\Apps\Blender-5.2.5\blender.exe"
+$vrm     = Join-Path $repo "assets\models\Alice VRM\Alice_original.vrm"
+$out     = Join-Path $repo "assets\print\$Tag"
+$tools   = Join-Path $repo "desktop\convert\printable"
+
+# --- canonical parameters -------------------------------------------------
+$params = [ordered]@{
+    tag             = $Tag
+    vrm             = "assets/models/Alice VRM/Alice_original.vrm"
+    height_mm       = [double]$Height
+    voxel_mm        = 0.5
+    pose            = "skip"
+    flat_chest      = $true
+    socket_depth_mm = 0.9
+    crotch_smooth   = $true
+    hair_thickness  = 1.1
+    hair_separate   = $true
+    skirt_rebuild   = $true
+    skirt_thickness = 1.5
+    blender         = $blender
+}
+
+New-Item -ItemType Directory -Force $out | Out-Null
+Remove-Item (Join-Path $out '*.stl') -ErrorAction SilentlyContinue
+
+Write-Host "building $Tag ..."
+& $blender -b --python (Join-Path $tools 'build_figure.py') -- `
+    --vrm $vrm --out $out --height $Height --pose skip `
+    --flat-chest --socket-depth 0.9 --hair-thickness 1.1 `
+    --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|Error|SANITY'
+if ($LASTEXITCODE -ne 0) { throw "build_figure failed (exit $LASTEXITCODE)" }
+
+Write-Host "validating ..."
+$report = & python (Join-Path $tools 'check_parts.py') $out 2>&1 | Out-String
+Write-Host $report
+
+Write-Host "rendering ..."
+& $blender -b --python (Join-Path $tools 'render_parts.py') -- `
+    --dir $out --out (Join-Path $repo "assets\print\renders_$Tag") 2>&1 |
+    Select-String -Pattern 'RENDER ' | Out-Null
+if (-not (Test-Path (Join-Path $repo "assets\print\renders_$Tag\full_front.png"))) {
+    Write-Warning "render step produced no output"
+}
+
+$manifest = [ordered]@{
+    parameters = $params
+    built_utc  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    report     = $report.Trim()
+}
+$manifest | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $out 'manifest.json') -Encoding UTF8
+Write-Host "manifest -> $(Join-Path $out 'manifest.json')"

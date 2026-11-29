@@ -435,6 +435,10 @@ def thicken_hair(obj, thickness_mm, hair_voxel_mm=0.0, join=True):
 
     log(f"hair kept separate: {len(hair_faces)} cards, "
         f"{len(hair.data.polygons)} faces after solidify")
+    # Tried: the 3D-Print-Toolbox clean operator. It made the hair fully
+    # watertight (0 non-manifold edges) and DESTROYED two thirds of the volume
+    # (12.6 -> 4.1 cm3) and the slicer still rejected it. Manifoldness is not
+    # the cause; do not re-add this.
     return hair
 
 
@@ -619,6 +623,18 @@ def make_skirt(thickness, cx, cy, nt=192, nz=6):
     bpy.ops.object.join()
     joined = bpy.context.view_layer.objects.active
     joined.name = "skirt"
+
+    # Slice-tested: Anycubic Slicer Next rejects the thin-shell form of this
+    # part ("found slicing or export error", exit -100). A 1.0 mm voxel solid
+    # of the same shape slices (2h 36m, 54.5 g), while 0.4 mm does not - the
+    # finer remesh keeps too much of the self-intersecting ruffle structure.
+    # For FDM the fill costs nothing, so export the proven solid.
+    rm = joined.modifiers.new("skirtvox", "REMESH")
+    rm.mode = "VOXEL"
+    rm.voxel_size = 1.0
+    rm.use_smooth_shade = True
+    bpy.ops.object.modifier_apply(modifier=rm.name)
+    log(f"skirt remeshed solid @1.0mm: {len(joined.data.polygons)} polys")
     return joined
 
 
@@ -747,6 +763,8 @@ def main():
                     help="flatten the bust before posing (rest-pose pass)")
     ap.add_argument("--no-crotch", action="store_true",
                     help="skip smoothing the modelled crotch bulge")
+    ap.add_argument("--socket-depth", type=float, default=0.9,
+                    help="mm; must exceed the remesh voxel (0.5) or it is smoothed away")
     ap.add_argument("--no-face-sockets", action="store_true",
                     help="skip carving eye/mouth recesses")
     args = ap.parse_args(argv)
@@ -767,7 +785,10 @@ def main():
         flatten_bust(obj, z0=143.0 / sf, z1=170.0 / sf, x_max=24.0 / sf,
                      y_plane=9.0 / sf, front_sign=front_sign)
     if not args.no_face_sockets:
-        carve_face(obj, face_marks, depth=0.45 / sf, front_sign=front_sign)
+        carve_face(obj, face_marks, depth=args.socket_depth / sf,
+                   front_sign=front_sign)
+        log(f"  (socket depth {args.socket_depth:.2f} mm vs voxel "
+            f"{args.voxel:.2f} mm - must be larger to survive)")
     if not args.no_crotch:
         smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
     if args.pose:
