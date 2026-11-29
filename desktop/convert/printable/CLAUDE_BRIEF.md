@@ -95,7 +95,7 @@ Structure to hit (from photos 03, 07, 08, 09):
   volume**, not a tube, plus a thinner sub-strand
 - small ribbons at both temples
 
-Hard constraints found by measurement:
+Hard constraints found by measurement (see also RESEARCH.md):
 
 - the figure faces **−Y**; "behind her" is +Y; her left is +X
 - bangs must stay out of the eye box (x ±10, z 172..192 in front) or they cut
@@ -103,11 +103,21 @@ Hard constraints found by measurement:
 - hair features must be ≥1.5 mm thick and **proud of the cap's outer surface**
   (a 2 mm cap shell buried the headband and the bangs when they were placed at
   skin level)
+- **free tips ≥0.6 mm** — 0.35 mm tips chip during support removal; our current
+  hem locks taper below the threshold
+- **few wide masses beat many thin strands** on FDM: chunky swept locks and a
+  few deep grooves read, individual strands do not
 - never use `use_even_offset` when solidifying a patch with a jagged rim: the
   miter spiked a vertex to x = −140
 
 Acceptance: `hair.stl` slices; front render shows both eyes; silhouette
 compared at matched scale against photos 03/05/07.
+
+**Slicing the head is not the same as slicing the body.** Evidence in
+RESEARCH.md: figurine faces want 0.08–0.12 mm layers (0.2 mm reads blocky) and
+the face should be **oriented away from supports**, so contacts land on the back
+of the skull where hair hides them. The head has only been sliced at 0.20 mm so
+far; treat a head slice at 0.10 mm as the real acceptance test.
 
 ## Rework 2 — pose
 
@@ -201,8 +211,22 @@ A failed slice raises `exit_code -100 "found slicing or export error"`.
 - Never commit `*.vrm` / `*.glb` / `*.pmx`, `AliceVoiceExtraction/`, `_legacy/`,
   `assets/print/`, or real Discord IDs.
 
+## Finishing the face (do not skip the gloss coat)
+
+Decals need a **gloss clear coat under them**, cured, or they adhere poorly and
+"silver" (milky air trapped under the film). Procedure, from the modelling
+guides in RESEARCH.md:
+
+1. prime + paint the face, then **gloss clear coat the eye area and let it cure**
+2. cut the decal on its grey line; soak 5–30 s; slide into place
+3. blot water out from the centre with a cotton bud
+4. **decal setter** (Micro Set), then **softener** (Micro Sol) — if it wrinkles,
+   do not touch it, it flattens as it dries
+5. seal with 2–3 **thin mist coats** of clear
+
 ## Where to look for detail
 
+- `desktop/convert/printable/RESEARCH.md` — external evidence and what it changes
 - `desktop/convert/printable/BUILD.md` — every measurement, with reasons
 - `desktop/convert/printable/SKILL.md` — the trap tables
 - `desktop/convert/printable/build_figure.py` — the pipeline you will edit

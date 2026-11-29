@@ -1,129 +1,100 @@
-# Research: how to bring Claude into this project (and what it can't legally do)
+# Research digest: what the evidence says about this build
 
-Written before spending any Claude credits. Sources are linked inline.
+Collected before handing the head/hair rework to another model. Each item is a
+source plus the concrete change it implies for **this** project. Numbers here
+are from the sources, not from our own builds; our own measurements live in
+BUILD.md.
 
-## 1. "Agent controls the screen and types into Claude" is not allowed
+## 1. FDM has a hard detail floor near 0.5 mm — the face cannot be geometry
 
-Anthropic's Consumer Terms of Service, section 3, item 7 (<https://www.anthropic.com/legal/consumer-terms>):
+Multiple independent sources agree:
 
-> Except when you are accessing our Services via an Anthropic API Key or where we
-> otherwise explicitly permit it, to access the Services through automated or
-> non-human means, whether through a bot, script, or otherwise.
+- practical detail floor **~0.5 mm** on a 0.4 mm nozzle; minimum wall ~0.8 mm
+  (two passes); features under 0.5 mm "soften or disappear"
+  ([3dprinting.com](https://3dprinting.com/fdm-vs-resin-3d-printing),
+  [Dreaming3D](https://dreaming3d.net/blogs/news/why-resin-printers-see-what-fdm-printers-simply-cannot))
+- resin reaches 14–25 µm pixels and 0.02–0.05 mm layers; "eyelids, the
+  philtrum… measured in fractions of a millimetre" are resin territory
+  ([Fins Studio](https://www.finsstudio.com/blog/resin-printers-detailed-miniatures-figurines))
+- but at **75 mm and up, painted FDM is competitive with resin** for display
+  figures ([PrintForgeIL](https://printforgeil.com/en/blogs/guides/fdm-vs-resin-miniatures))
 
-Driving claude.ai in a browser, or clicking through Claude Desktop with an
-automation tool, is automated access to a consumer service. Anthropic tightened
-and enforced this in February 2026, and accounts using subscription credentials
-through third-party harnesses were suspended
-(<https://www.theregister.com/software/2026/02/20/anthropic_clarifies_ban_on_third_party_tool_access_to_claude/>).
+Our own measurement agrees: at a 0.5 mm voxel a raised eyelid ridge saturates at
+0.35 mm, and at 0.3 mm the source's patch seams appear. So:
 
-**Decision: do not automate claude.ai or Claude Desktop.** The Windows-MCP stays
-installed for legitimate desktop automation, but not for this.
+**Decision (unchanged, now externally supported):** the face is carried by
+**waterslide decals**, not geometry. The head needs correct *proportions*
+(skull, jaw, brow, nose, lips as broad forms) — not eyelid-grade detail.
 
-## 2. The MSIX Claude Desktop is also the wrong tool technically
+## 2. Print settings for the head should differ from the body
 
-Claude Desktop here is the Store/MSIX build
-(`...\Packages\Claude_pzs8sxrjxfjjc\...`). Known, open problems:
+Sources recommend 0.1–0.12 mm layers for figurine detail and warn that 0.2 mm
+"will look blocky" on faces; tree/organic supports and **orienting the face away
+from supports** are the two biggest wins
+([Printables figure guide](https://www.printables.com/model/1147449-cute-anime-style-chibi-girl-3d-model-for-3d-printi),
+[Sovol](https://www.sovol3d.com/blogs/news/fdm-3d-printing-for-miniatures-how-to-preserve-small-details),
+[MakerNote](https://3dstarter.com/en/howto/figure-printing-guide)).
 
-| issue | effect |
-|---|---|
-| #25579, #26073 | config is read from the virtualised path; "Edit Config" opens a different file |
-| #25600 | local MCP servers silently ignored in the Store build; resolved only by installing the non-Store build |
-| #370, #98498 | MSIX spawns plugin/stdio servers from non-virtualised paths, so they fail |
-| #46064 | MSIX sandbox excludes user PATH, so `uv`/`uvx` is not found without a full path |
+**Change:** our slices so far are all 0.20 mm, which is fine for skirt/base but
+wrong for the head. The head should be sliced at **0.08–0.12 mm** with the
+**face pointing up/away** so supports land on the back of the skull (hidden by
+hair), not on the cheeks. That is a slicer change, not a modelling change.
 
-Even with a correct config (which is now written, with the full `uvx.exe` path),
-this is a coin flip. Not a foundation to build a workflow on.
+## 3. Hair: bundles, not strands — and thin tips are the failure mode
 
-## 3. The sanctioned route already exists on this machine: `claude -p`
+- "Hair, fur and surface texture are the least FDM-friendly features… **chunky
+  hair masses, swept locks and bold, deep texture read far better than
+  individual strands**" ([Sovol](https://www.sovol3d.com/blogs/news/fdm-3d-printing-for-miniatures-how-to-preserve-small-details))
+- research on printable hair reconstructs **closed-manifold surfaces from
+  strand bundles**, because individual strands "do not meet the physical
+  reproduction constraint of a manifold surface"
+  ([Disney Research](https://la.disneyresearch.com/wp-content/uploads/Project_StylizedHairCaptureSIGGRAPH14_paper1.pdf),
+  [Chen et al. 2022](https://iccvm.org/2022/papers/s8-3.pdf))
+- minimum free-end tip **0.6 mm**; long unsupported strands need more
+  ([FacFox](https://facfox.com/docs/kb/guide-minimum-feature-thickness-for-small-3d-printed-figurines))
 
-`claude` CLI **v2.1.76** is installed at `C:\Users\muhri\.local\bin\claude.exe`.
-Anthropic documents headless use explicitly
-(<https://code.claude.com/docs/en/headless>), including piping and CI, which is
-the "otherwise explicitly permit it" case.
+**Change:** our hem locks taper to 0.35–0.4 mm, i.e. below the fragile-tip
+threshold. Tips must be **≥0.6 mm**, and locks should be **wider masses with few
+grooves**, not many thin strands. This validates the clump approach and sets a
+number we were violating.
 
-What matters for us:
+## 4. Waterslide decals: gloss coat *first*, then setter/softener
 
-| flag | use here |
-|---|---|
-| `-p` / `--print` | one-shot run, prints the result, exits non-zero on failure |
-| `--mcp-config` | give Claude the Blender MCP so it can act in Blender |
-| `--allowedTools` | allow only `mcp__blender__*` (minimal permission set) |
-| `--output-format stream-json` | machine-readable events, including `mcp_server_errors` |
-| `--max-turns`, `--max-budget-usd` | hard caps on an unattended run |
-| `--resume <session>` | continue the same conversation later |
+The consistent procedure across modelling guides:
 
-Advantages over screen control: no screenshots (cheap), deterministic, no
-GUI to mis-click, transcripts saved to disk, and the account can be swapped by
-changing one environment variable.
+1. **Gloss clear coat the surface and let it cure** — without it decals do not
+   adhere well and "silvering" (milky air under the film) appears
+2. soak 5–30 s, slide onto the part, blot the water out from the centre
+3. **decal setter** (Micro Set / Mr Mark Setter), then **softener**
+   (Micro Sol / Mr Mark Softer) to pull the film into curvature
+4. if it wrinkles, **do not touch it** — it flattens as it dries
+5. seal with 2–3 **thin mist coats**; inkjet decals must be clear-coated
+   *before* wetting or the ink runs
+   ([Those Gundam Guys](https://thosegundamguys.org/working-with-water-slide-decals),
+   [JonBius](https://jonbius.com/2018/07/20/basic-modeling-skills-applying-waterslide-decals/),
+   [Bedlam](https://www.bedlamcreations.com/support/waterslide-decal-application-instructions))
 
-**Authentication is the one blocker:** it currently prints
-`Not logged in · Please run /login`. Two compliant options:
+**Change:** add a **gloss coat stage before decals** to the finish plan — this
+was missing. It also means the head should be printed/painted smooth and glossy
+where the eyes go, which is another reason the lens area must not be a rough
+0.5 mm stair-step.
 
-1. **API key** (`ANTHROPIC_API_KEY`, Anthropic Console) — pay per token, covered
-   by the Commercial Terms, and explicitly the sanctioned automation path. This
-   is the only option that works without a Claude subscription.
-2. **Pro/Max subscription** via `claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN`.
-   Cheaper per token, but requires a paid plan; the user has said they do not
-   have one.
+## 5. Scale: 1/7 of Alice is ~200–210 mm, so our size is right
 
-Note a free claude.ai account is not usable by Claude Code at all, so "switch
-accounts when credits run out" only works if each account has API credit.
+Kotobukiya's Alice line is **1/7** (the 2017 dress figure, and the later
+Wonderland Colour recolour, [Kotobukiya](https://www.kotobukiya.co.jp/en/product/detail/p4934054784912),
+[OtakuStudy](https://www.otakustudy.com/figures/2020/03/girls-und-panzer-shimada-alice-1-7-wonderland-color-ver)).
+At 1/7 a ~1.45 m character is ~207 mm.
 
-## 4. Blender MCP: what it actually gives Claude
+**Change:** none to the 210 mm height — it is a faithful 1/7 and slightly
+larger than a strict 1/7 of the 1.376 m model, which helps printability.
 
-`mcp-for-blender` is **not** a sculpting tool. Its relevant tools are:
+## Net effect on the plan
 
-- `execute_blender_code` — run Python in the live Blender
-- `look` — viewport / camera / auto-framed multi-view sheet, solid, material,
-  rendered, wireframe or x-ray; this is Claude's eyes
-- `get_scene_info`, asset search/import, image and video generation
-
-So Claude sculpts by writing `bpy` code and checking it with `look`. That loop is
-worth something, but it means the output quality is bounded by code-writing and
-visual judgement, not by a brush engine.
-
-## 5. The likeliest biggest win is a nozzle, not a model
-
-The Kobra 4 takes quick-swap nozzles in **0.25 / 0.4 / 0.6 / 0.8 mm** (0.25 mm is
-brass, ~$15; no 0.2 mm exists for this hotend)
-(<https://store.anycubic.com/products/nozzle>).
-
-Published comparisons of 0.2–0.25 vs 0.4 mm on miniatures: at 0.08–0.10 mm layers
-the layer lines essentially disappear, edges and lettering stay crisp, and a
-figure "had a face" where the 0.4 mm version had none — at roughly 3–4× the print
-time, with more clogs unless the filament is dry.
-
-This matters because of our own measurements: at a 0.5 mm voxel a raised edge
-saturates near **0.35 mm**, and the face is ~28 mm wide. A 0.25 mm nozzle prints
-a 0.25 mm line, so the head is currently being printed *coarser than the mesh it
-came from*. Recommendation:
-
-| part | nozzle | layer |
+| item | before | after research |
 |---|---|---|
-| head, face, hair | **0.25 mm** | 0.08–0.10 mm |
-| torso, legs, skirt, base, backdrop | 0.4 mm | 0.16–0.20 mm |
-
-Dry the filament, drop the speed for the 0.25 run, and expect the head to go from
-~29 min to a few hours. That is a cheaper and more certain improvement to the
-face than another geometry pass.
-
-## 6. What the research changes about the plan
-
-| original plan | verdict |
-|---|---|
-| agent drives Claude Desktop via Windows-MCP | **dropped** — prohibited (ToS 3.7) and technically fragile (MSIX) |
-| Claude Desktop + Blender MCP | works only on the non-Store build; keep as a manual fallback |
-| `claude -p` + Blender MCP, orchestrated here | **recommended** — sanctioned, cheap, scriptable, resumable |
-| head/hair rebuild by Claude | still the right scope; give it `CLAUDE_BRIEF.md` and the 9 photos |
-| "everything needs refinement" | scope to head+hair, pose, Boko, props — the rest already slices and matches |
-
-## 7. Recommended next actions, in order
-
-1. Decide the auth route for `claude -p`: API key (pay per token) or a Pro/Max
-   plan. Without one, the fallback is manual prompting.
-2. Buy the 0.25 mm nozzle; it changes the print, not the model, and needs no
-   modelling work.
-3. Run one bounded `claude -p` session on the head+hair only, with
-   `--max-budget-usd` set, `--mcp-config` pointed at Blender, and the brief as
-   the prompt.
-4. Verify every result here by slicing — Claude's "done" does not count.
+| face detail | hope geometry helps | decals + broad correct forms only; stop chasing eyelid geometry |
+| head slicing | 0.20 mm like everything | **0.08–0.12 mm**, face oriented away from supports |
+| hair | many tapered locks | fewer, wider masses; **tips ≥0.6 mm** |
+| finishing | decals on painted face | **gloss coat → decal setter → softener → thin mist seal** |
+| height | 210 mm (assumed) | confirmed: 1/7 Kotobukiya is ~200–210 mm |

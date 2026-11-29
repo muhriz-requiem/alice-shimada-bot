@@ -390,6 +390,21 @@ Grey Workbench renders hid this; colour does not. The card structure reads as
 torn foil across the back of the head. Another reason the hair has to be
 rebuilt as solid clumps rather than repaired.
 
+## External evidence (RESEARCH.md)
+
+`RESEARCH.md` collects what outside sources say, with links, and what it changes
+here. Three findings that matter:
+
+- FDM's detail floor is **~0.5 mm** on a 0.4 mm nozzle; resin reaches 0.02 mm.
+  Our measured 0.35 mm ridge ceiling is that floor, not a bug. The face is ink.
+- Figurine faces want **0.08–0.12 mm layers** with the face oriented away from
+  supports; every slice so far has been 0.20 mm, which is right for the skirt
+  and wrong for the head.
+- **Free tips need ≥0.6 mm**; our hem locks taper to 0.35 mm and will chip.
+
+Also confirmed: Kotobukiya's Alice is **1/7**, so 210 mm is a faithful size.
+Decal work needs a **gloss coat under the decal** or it silvers.
+
 ## Head resolution: tested, slices, and is NOT the fix (v27-v30)
 
 Hypothesis: the face is bad because the whole body was voxelled at 0.5 mm, and
