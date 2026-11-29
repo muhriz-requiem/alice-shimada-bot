@@ -121,6 +121,27 @@ At that scale: 1 mm of model = 0.153 mm of print. A 3 mm strap → 0.46 mm
 (borderline but printable); the 1.5 mm lace ruffle → 0.23 mm (**gone** — must be
 thickened to ≥ 3 mm in model space before remeshing).
 
+## Balance: the figure needs its base
+
+Measured on the posed parts:
+
+```
+contact patch (lowest 1.5 mm)  x -12.3..-5.8  y -6.8..0.6   centre (-9.1, -2.9)
+combined COM                   (1.0, 0.4, 112.4)
+```
+
+The COM sits **~7 mm outside the planted foot** in +X, so the bare figure tips to
+her left. This is exactly why the Kotobukiya original ships with a stand. Glued
+to a base it is stable, because the assembly is judged by its combined COM:
+
+```
+base disc Ø90 mm, 4 mm thick, ~27 g at z = 2
+combined xy = (111 x 1.0 + 27 x 0) / 138 = 0.8 mm   -> inside a 45 mm radius
+```
+
+So: base disc Ø90–100 mm, 4 mm thick, foot glued at (-9, -3). No support post is
+needed. The reference's rear backdrop also helps by adding mass behind.
+
 ## Part split
 
 Cut planes are measured on the **imported** mesh, in print-space Z, because the

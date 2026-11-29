@@ -51,6 +51,13 @@ def check(path):
     open_e = int((counts == 1).sum())
     nonman = int((counts > 2).sum())
 
+    # volume-weighted centre of mass, from the tetrahedra (origin, tri)
+    v0, v1, v2 = v[:, 0], v[:, 1], v[:, 2]
+    vol6 = np.einsum("ij,ij->i", v0, np.cross(v1, v2))
+    tot = vol6.sum()
+    com = ((v0 + v1 + v2) / 4.0 * vol6[:, None]).sum(axis=0) / tot \
+        if abs(tot) > 1e-9 else np.zeros(3)
+
     lo = v.reshape(-1, 3).min(axis=0)
     hi = v.reshape(-1, 3).max(axis=0)
     size = hi - lo
@@ -63,11 +70,12 @@ def check(path):
     status = "WATERTIGHT" if open_e == 0 and nonman == 0 else "BROKEN"
     print(f"{os.path.basename(path):<16} {status:<11} tris={len(tri):>7} "
           f"size={size[0]:>6.1f}x{size[1]:>6.1f}x{size[2]:>6.1f}mm "
-          f"vol={volume:>6.1f}cm3 area={area:>7.1f}cm2 ~{mass:>5.1f}g")
+          f"vol={volume:>6.1f}cm3 area={area:>7.1f}cm2 ~{mass:>5.1f}g "
+          f"com=({com[0]:>5.1f},{com[1]:>5.1f},{com[2]:>5.1f})")
     if open_e or nonman:
         print(f"    edges: open={open_e} nonmanifold={nonman} "
               f"hist={dict(sorted(hist.items()))}")
-    return status == "WATERTIGHT", volume, mass
+    return status == "WATERTIGHT", volume, mass, com
 
 
 def main(args):
@@ -83,13 +91,18 @@ def main(args):
     ok = 0
     total = 0.0
     mass = 0.0
+    wsum = np.zeros(3)
     for f in files:
-        good, vol, m = check(f)
+        good, vol, m, com = check(f)
         ok += good
         total += vol
         mass += m
+        wsum += com * vol
+    com_all = wsum / total if total > 0 else wsum
     print(f"\n{ok}/{len(files)} watertight | {total:.1f} cm3 enclosed | "
           f"~{mass:.0f} g PLA at 1.2 mm walls + 15 % gyroid")
+    print(f"combined COM ({com_all[0]:.1f}, {com_all[1]:.1f}, {com_all[2]:.1f}) mm "
+          f"- base/post must sit under this")
     return 0 if ok == len(files) else 2
 
 

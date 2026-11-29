@@ -95,6 +95,21 @@ Point the slicer MCP at the moved exe:
 `ANYCUBIC_SLICER_EXE=C:\Users\<user>\AnycubicSlicerNext\AnycubicSlicerNext.exe`
 (the 2.0.0.7 install left `C:\Program Files`).
 
+## Modifier traps (each cost a full rebuild to find)
+
+| Trap | Symptom | Fix |
+|---|---|---|
+| `Solidify` + `vertex_group` | **every** face duplicated; weight-0 verts become a coincident second surface (doubled face counts, shattered hair, coplanar z-fight) | split the faces into their own object by bmesh, solidify that whole object, join back |
+| `mesh.separate(type='SELECTED')` after setting `polygon.select` | grabs the **entire mesh** (polygon flags don't flush to vertices) | do the split with bmesh vertex maps instead |
+| Stripping modifiers before posing | `no armature modifier; pose left unbaked` — build looks unposed and nothing errors | clear shape keys early, but keep the armature until the pose is applied |
+| Shape keys at armature-apply time | `Modifier cannot be applied to a mesh with shape keys` | `shape_key_clear()` before `modifier_apply` |
+| Front-axis assumption | flattening catches the hands once the arms fold in front | do body-shape edits in the **rest pose**, before posing |
+| **Scaling the mesh before applying the armature** | armature deforms in bone space; mesh is 152× but bones are native, so a 0.3-unit offset becomes 45 mm (210 mm figure → 313 mm wide, z −43.7). Both builds looked valid. | pose and body-shape edits in **native units**, scale **last**; add a dimension sanity check after remesh |
+| Applying a modifier below the armature in the stack | bakes the current pose into the base mesh, so a later armature apply double-deforms | prefer bmesh for geometric edits; never stack a modifier under a live armature |
+
+Always confirm the front axis instead of assuming: compare the eye decal material's
+mean depth to the head centre. Here eyes sit at y = -13.7, so front is -Y.
+
 ## Judging the result (do this, don't infer from numbers)
 
 Numbers lie in both directions: a mesh can be watertight, closed and still be a

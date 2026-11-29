@@ -25,6 +25,8 @@ from mathutils import Matrix, Vector
 ADDON = "bl_ext.blender_org.vrm"
 ADDONS_EXTRA = ("bl_ext.blender_org.print3d_toolbox",)
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 # Materials that must not reach a printed solid. See printable/README.md.
 DROP_MATERIALS = {
     1, 2,            # bust alpha overlays
@@ -67,6 +69,197 @@ def import_vrm(path):
     return meshes[0]
 
 
+def flatten_bust(obj, z0=143.0, z1=170.0, x_max=24.0, y_plane=-9.0,
+                 strength=0.9):
+    """Flatten the chest. Must run in the REST pose: after posing, the folded
+    arms sit in front of the chest and any depth test would catch them too.
+
+    Front is -Y (eyes sit at y=-13.7), the bust reaches y=-15.7 and the
+    ribcage is near y=-9, so vertices in front of y_plane are pulled back to it
+    with a quartic falloff at the x and z edges to avoid a hard crease.
+    """
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    zc = (z0 + z1) / 2.0
+    half = max(1e-6, (z1 - z0) / 2.0)
+    moved = 0
+    for v in bm.verts:
+        y = v.co.y
+        if y >= y_plane or not (z0 <= v.co.z <= z1):
+            continue
+        ax = abs(v.co.x)
+        if ax > x_max:
+            continue
+        fx = 1.0 - (ax / x_max) ** 4
+        fz = 1.0 - (abs(v.co.z - zc) / half) ** 4
+        w = max(0.0, min(fx, fz)) * strength
+        if w <= 0.0:
+            continue
+        v.co.y = y + (y_plane - y) * w
+        moved += 1
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"bust flattened: {moved} verts pulled to y={y_plane}")
+
+
+def smooth_crotch(obj, z0=70.0, z1=104.0, x_max=16.0, iterations=10,
+                  factor=0.7):
+    """The body mesh models a prominent crotch bulge plus a crease. Dropping
+    the kupa2 decal removes the texture but not the geometry, so it still reads
+    as anatomy. Smooth it into a neutral rounded form.
+
+    Done in bmesh, NOT with a Smooth modifier: at this point the armature
+    modifier is still in the stack, and applying a later modifier bakes the
+    current pose into the mesh - which then gets applied a second time by
+    pose_and_bake() and throws vertices tens of millimetres away.
+    """
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    zc = (z0 + z1) / 2.0
+    half = max(1e-6, (z1 - z0) / 2.0)
+
+    sel = {}
+    for v in bm.verts:
+        if not (z0 <= v.co.z <= z1):
+            continue
+        ax = abs(v.co.x)
+        if ax > x_max:
+            continue
+        fx = max(0.0, 1.0 - (ax / x_max) ** 2)
+        fz = max(0.0, 1.0 - (abs(v.co.z - zc) / half) ** 2)
+        w = fx * fz
+        if w > 0.02:
+            sel[v] = w
+    if not sel:
+        bm.free()
+        log("crotch region empty; nothing smoothed")
+        return
+
+    for _ in range(iterations):
+        moves = {}
+        for v, w in sel.items():
+            nb = [e.other_vert(v).co for e in v.link_edges]
+            if not nb:
+                continue
+            avg = Vector((0.0, 0.0, 0.0))
+            for c in nb:
+                avg += c
+            avg /= len(nb)
+            moves[v] = v.co.lerp(avg, factor * w)
+        for v, co in moves.items():
+            v.co = co
+
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"crotch smoothed: {len(sel)} verts, {iterations} bmesh iters")
+
+
+def pose_and_bake(obj, pose_name):
+    """Apply a named pose from poses.py and bake it into the mesh, so the
+    remesh/split stages see the posed geometry rather than the rest pose."""
+    from poses import POSES, apply_aim
+
+    if pose_name not in POSES:
+        raise SystemExit(f"unknown pose {pose_name!r}; have {sorted(POSES)}")
+    arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+    if arm is None:
+        log("no armature; pose skipped")
+        return
+    # shape keys block modifier application; expressions are all at rest here
+    if obj.data.shape_keys:
+        obj.shape_key_clear()
+    apply_aim(arm, POSES[pose_name])
+    mod = next((m for m in obj.modifiers if m.type == "ARMATURE"), None)
+    if mod is None:
+        log("no armature modifier; pose left unbaked")
+        return
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    log(f"pose {pose_name!r} applied and baked")
+
+
+HAIR_MATERIALS = {7, 8}
+
+
+def thicken_hair(obj, thickness_mm, hair_voxel_mm=0.8):
+    """Hair is a stack of zero-thickness cards. Voxel remeshing them directly
+    shreds them into separated strips with holes, so give each card real
+    thickness first.
+
+    Two traps already hit here:
+      - Solidify's vertex_group only scales displacement, it still duplicates
+        EVERY face (weight 0 -> a coincident second surface).
+      - Setting polygon.select in object mode does not flush to vertices, so
+        mesh.separate grabbed the whole mesh.
+    Hence: split the faces by bmesh, solidify only the hair object, join back.
+    """
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    hair_faces = [f for f in bm.faces if f.material_index in HAIR_MATERIALS]
+    if not hair_faces:
+        bm.free()
+        log("no hair faces found; skipping hair thicken")
+        return
+
+    hbm = bmesh.new()
+    vmap = {}
+    for f in hair_faces:
+        vs = []
+        for v in f.verts:
+            if v not in vmap:
+                vmap[v] = hbm.verts.new(v.co)
+            vs.append(vmap[v])
+        try:
+            hbm.faces.new(vs)
+        except ValueError:
+            pass
+    bmesh.ops.delete(bm, geom=hair_faces, context="FACES")
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+    hme = bpy.data.meshes.new("hair")
+    hbm.to_mesh(hme)
+    hbm.free()
+    hair = bpy.data.objects.new("hair", hme)
+    bpy.context.collection.objects.link(hair)
+
+    mod = hair.modifiers.new("hairsolid", "SOLIDIFY")
+    mod.thickness = thickness_mm
+    mod.offset = 0.0
+    mod.use_even_offset = True
+    bpy.context.view_layer.objects.active = hair
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    # Solid cards still intersect each other and the head, which the body
+    # remesh turns into shards. Fuse them into clumps on their own first, at a
+    # coarser voxel than the body: hair is the one region where losing detail
+    # costs nothing, and shards are the single worst-looking failure.
+    rm = hair.modifiers.new("hairvox", "REMESH")
+    rm.mode = "VOXEL"
+    rm.voxel_size = hair_voxel_mm
+    rm.use_smooth_shade = True
+    bpy.ops.object.modifier_apply(modifier=rm.name)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    hair.select_set(True)
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.join()
+    log(f"hair thickened: {len(hair_faces)} cards -> "
+        f"mesh now {len(obj.data.polygons)} faces")
+
+
 def strip_materials(obj):
     me = obj.data
     bm = bmesh.new()
@@ -88,8 +281,8 @@ def prepare(obj, target_height_mm):
     if obj.data.shape_keys:
         obj.shape_key_clear()
         log("cleared shape keys")
-    for m in list(obj.modifiers):
-        obj.modifiers.remove(m)
+    # NOTE: do not strip modifiers here - the armature has to survive until
+    # pose_and_bake() applies it. Shape keys block that, so clear them only.
 
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
@@ -125,6 +318,21 @@ def close_mesh(obj):
     bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.object.mode_set(mode="OBJECT")
     log(f"closed boundaries -> {len(obj.data.polygons)} faces")
+
+
+def check_sane(obj, target_mm):
+    """A blown-up deformation still writes valid-looking STLs. Fail loudly:
+    the largest dimension must stay near the requested height."""
+    d = obj.dimensions
+    biggest = max(d.x, d.y, d.z)
+    smallest = min(d.x, d.y, d.z)
+    log(f"dims {d.x:.1f} x {d.y:.1f} x {d.z:.1f} mm")
+    if biggest > target_mm * 1.25:
+        raise SystemExit(
+            f"SANITY FAIL: largest dimension {biggest:.1f} mm exceeds "
+            f"{target_mm * 1.25:.1f} mm - geometry exploded")
+    if smallest < 1.0:
+        raise SystemExit(f"SANITY FAIL: degenerate dimension {smallest:.2f} mm")
 
 
 def remesh(obj, voxel_mm, target_tris):
@@ -345,6 +553,14 @@ def main():
     ap.add_argument("--skirt-thickness", type=float, default=1.5, help="mm")
     ap.add_argument("--no-skirt", action="store_true",
                     help="keep the source skirt instead of rebuilding it")
+    ap.add_argument("--pose", default=None, help="pose name from poses.py")
+    ap.add_argument("--hair-thickness", type=float, default=0.9, help="mm")
+    ap.add_argument("--hair-voxel", type=float, default=0.8,
+                    help="mm; coarser than the body, fuses hair cards")
+    ap.add_argument("--flat-chest", action="store_true",
+                    help="flatten the bust before posing (rest-pose pass)")
+    ap.add_argument("--no-crotch", action="store_true",
+                    help="skip smoothing the modelled crotch bulge")
     args = ap.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
@@ -352,7 +568,22 @@ def main():
     log(f"imported {obj.name!r}: {len(obj.data.polygons)} polys")
 
     strip_materials(obj)
+
+    # Everything up to prepare() runs in the model's NATIVE units. The armature
+    # is native-scaled too, and an armature modifier deforms in bone space: if
+    # the mesh is scaled 152x and the bones are not, a 0.3-unit bone offset
+    # throws vertices ~45 mm. So pose and body edits happen first, scale after.
+    sf = args.height / max(obj.dimensions)
+    if args.flat_chest:
+        flatten_bust(obj, z0=143.0 / sf, z1=170.0 / sf,
+                     x_max=24.0 / sf, y_plane=-9.0 / sf)
+    if not args.no_crotch:
+        smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
+    if args.pose:
+        pose_and_bake(obj, args.pose)
+
     prepare(obj, args.height)
+    thicken_hair(obj, args.hair_thickness, args.hair_voxel)
 
     skirt_obj = None
     if not args.no_skirt:
@@ -365,6 +596,7 @@ def main():
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     remesh(obj, args.voxel, args.target_tris)
+    check_sane(obj, args.height)
     log(f"solid volume {mesh_volume(obj.data):.1f} cm3 "
         f"(a hollow shell would be a small fraction of this)")
 
