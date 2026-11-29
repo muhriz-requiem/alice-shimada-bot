@@ -312,6 +312,62 @@ def carve_face(obj, marks, depth, front_sign=1.0, strength=0.9):
     log(f"face sockets carved: {total} verts, depth {depth * 1000:.2f} mm (native)")
 
 
+FACE_SKIN = {4, 13}       # face shell, head skin
+
+
+def smooth_face(obj, front_sign, iterations=6, factor=0.5):
+    """Blend the patch seams out of the face SKIN.
+
+    Measured on v29 (head voxelled at 0.3 mm): the finer voxel holds more relief
+    (+0.35 mm on the lid) but also exposes the source's construction - a raised
+    rim around each lens patch and a jagged mouth patch, because this VRM's face
+    is a flat-ish plane with decal patches glued into its openings, not a sculpt.
+
+    A finer voxel therefore reads MORE like a doll, not more like the figure.
+    This pass smooths only the skin (materials 4/13) on the front of the face:
+    the lens and mouth patches keep their bulge, while the skin is pulled up to
+    their rims, so the seams become gentle blends instead of steps.
+    """
+    me = obj.data
+    skin_v = set()
+    for p in me.polygons:
+        if p.material_index in FACE_SKIN:
+            skin_v.update(p.vertices)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    sel = {}
+    for i in skin_v:
+        v = bm.verts[i]
+        if front_sign * v.co.y < 0.06:
+            continue                      # front of the face only
+        if abs(v.co.x) > 0.038 or not (1.135 <= v.co.z <= 1.225):
+            continue
+        sel[v] = 1.0
+    if not sel:
+        bm.free()
+        log("face skin region empty; nothing smoothed")
+        return
+    for _ in range(iterations):
+        moves = {}
+        for v in sel:
+            nb = [e.other_vert(v).co for e in v.link_edges]
+            if not nb:
+                continue
+            avg = Vector((0.0, 0.0, 0.0))
+            for c in nb:
+                avg += c
+            avg /= len(nb)
+            moves[v] = v.co.lerp(avg, factor)
+        for v, co in moves.items():
+            v.co = co
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"face skin smoothed: {len(sel)} verts, {iterations} iters "
+        f"(lens and mouth patches untouched)")
+
+
 def smooth_mouth(obj, marks, front_sign, sf, bump_mm=1.2,
                  core_x_mm=4.5, core_z_mm=4.0, rim_x_mm=(5.0, 8.0)):
     """Pull the mouth patch back to a shallow lip.
@@ -953,6 +1009,57 @@ def split_part(src_obj, name, z0, z1, bounds, out_dir, voxel_mm):
     return path, polys
 
 
+def split_part_plane(src_obj, name, z0, voxel_mm, out_dir):
+    """Cut a part with a PLANE instead of a boolean.
+
+    Needed when the head must be voxelled before the body is: the source at
+    that point still has ~8k boundary edges, and an EXACT boolean intersect
+    against it did not cut - v27's "head" came out z 129.9..203.5 (73.6 mm,
+    46 non-manifold edges) with torso geometry attached.
+
+    A bisect splits faces without needing closed input, and the exposed rim is
+    then filled so the seal remesh sees a solid.
+    """
+    me = src_obj.data.copy()
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(obj)
+
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    # clear_inner removes the negative side of the plane, so keep z >= z0
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0.0, 0.0, z0),
+                           plane_no=(0.0, 0.0, 1.0),
+                           clear_inner=True, clear_outer=False)
+    bm.edges.ensure_lookup_table()
+    rim = [e for e in bm.edges if e.is_boundary]
+    if rim:
+        bmesh.ops.holes_fill(bm, edges=rim, sides=0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+    seal = obj.modifiers.new("seal", "REMESH")
+    seal.mode = "VOXEL"
+    seal.voxel_size = voxel_mm
+    seal.use_smooth_shade = True
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=seal.name)
+    clean_non_manifold(obj, voxel_mm)
+
+    zs = [v.co.z for v in obj.data.vertices]
+    log(f"{name:<6} plane-cut polys={len(obj.data.polygons):>7} "
+        f"z=[{min(zs):>6.1f},{max(zs):>6.1f}] mm")
+    path = os.path.join(out_dir, f"{name}.stl")
+    bpy.ops.wm.stl_export(filepath=path, export_selected_objects=True,
+                          ascii_format=False)
+    log(f"{name:<6} volume={mesh_volume(obj.data):>6.1f} cm3")
+    polys = len(obj.data.polygons)
+    bpy.data.objects.remove(obj, do_unlink=True)
+    return path, polys
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
@@ -960,6 +1067,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--height", type=float, default=210.0, help="mm")
     ap.add_argument("--voxel", type=float, default=0.5, help="mm")
+    ap.add_argument("--head-voxel", type=float, default=0.0,
+                    help="mm; 0 keeps the body voxel. The head is cut from the "
+                         "un-remeshed surface and voxelled separately, so the "
+                         "face keeps detail the 0.5 mm body voxel destroys")
     ap.add_argument("--target-tris", type=int, default=700_000)
     ap.add_argument("--skirt-thickness", type=float, default=1.5, help="mm")
     ap.add_argument("--no-skirt", action="store_true",
@@ -985,6 +1096,8 @@ def main():
                     help="skip smoothing the modelled crotch bulge")
     ap.add_argument("--smooth-nose", action="store_true",
                     help="round the wedge nose fin (region Laplacian, rest pose)")
+    ap.add_argument("--smooth-face", action="store_true",
+                    help="blend lens/mouth patch seams out of the face skin")
     ap.add_argument("--no-mouth-clamp", action="store_true",
                     help="skip pulling the mouth patch back to a shallow lip")
     ap.add_argument("--eyelid-ridge", type=float, default=0.0,
@@ -1023,6 +1136,8 @@ def main():
         smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
     if args.smooth_nose:
         smooth_nose(obj, front_sign, sf)
+    if args.smooth_face:
+        smooth_face(obj, front_sign)
     if not args.no_mouth_clamp:
         smooth_mouth(obj, face_marks, front_sign, sf)
     if args.eyelid_ridge > 0.0:
@@ -1047,13 +1162,10 @@ def main():
 
     close_mesh(obj)
 
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    remesh(obj, args.voxel, args.target_tris)
-    check_sane(obj, args.height)
-    log(f"solid volume {mesh_volume(obj.data):.1f} cm3 "
-        f"(a hollow shell would be a small fraction of this)")
-
+    # Bounds are taken from the CLOSED source, before any remesh, and the cut
+    # planes are derived from them once. That matters when the head is built at
+    # a finer voxel than the body: both cuts then use identical z values, so the
+    # neck plane matches instead of stepping by a voxel.
     co = [v.co for v in obj.data.vertices]
     z_min, z_max = min(v.z for v in co), max(v.z for v in co)
     bounds = (min(v.x for v in co), max(v.x for v in co),
@@ -1061,10 +1173,34 @@ def main():
     span = z_max - z_min
     log(f"z range {z_min:.1f} .. {z_max:.1f} mm, span {span:.1f}")
 
+    def cut_range(f0, f1):
+        return (max(z_min - 1, z_min + span * f0),
+                min(z_max + 1, z_min + span * f1))
+
     total = 0
-    for name, f0, f1 in PART_CUTS:
-        z0 = max(z_min - 1, z_min + span * f0)
-        z1 = min(z_max + 1, z_min + span * f1)
+    rest = list(PART_CUTS)
+    if args.head_voxel > 0.0 and args.head_voxel < args.voxel:
+        # The face is ~28 mm wide and the voxel is 7% of that: at 0.5 mm every
+        # facial feature saturates (measured: a 1.0 mm lid ridge survives as
+        # 0.34 mm). Cut the head from the un-remeshed surface and voxel it
+        # finer, so detail is never destroyed in the first place.
+        name, f0, f1 = PART_CUTS[0]
+        z0, z1 = cut_range(f0, f1)
+        log(f"head built from the source surface @ {args.head_voxel:.2f} mm "
+            f"(body stays {args.voxel:.2f} mm)")
+        _, n = split_part_plane(obj, name, z0, args.head_voxel, args.out)
+        total += n
+        rest = list(PART_CUTS[1:])
+
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    remesh(obj, args.voxel, args.target_tris)
+    check_sane(obj, args.height)
+    log(f"solid volume {mesh_volume(obj.data):.1f} cm3 "
+        f"(a hollow shell would be a small fraction of this)")
+
+    for name, f0, f1 in rest:
+        z0, z1 = cut_range(f0, f1)
         _, n = split_part(obj, name, z0, z1, bounds, args.out, args.voxel)
         total += n
     log(f"wrote {len(PART_CUTS)} parts, {total} tris total -> {args.out}")

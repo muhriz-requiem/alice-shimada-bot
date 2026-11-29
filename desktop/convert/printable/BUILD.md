@@ -1,9 +1,10 @@
 # Canonical build — what was made, with what, and what it printed
 
-> **CURRENT: v26** (`assets/print/v26/`, `manifest.json` beside the parts).
+> **CURRENT: v30** (`assets/print/v30/`, `manifest.json` beside the parts).
 > Slice-verified: head, torso, legs, skirt, base, backdrop, **hair**.
 > Hair rebuilt as solid clumps (v20, `make_hair.py`); nose softened (v23);
-> eyelid ridge + mouth clamp for the decal face (v25/v26).
+> eyelid ridge + mouth clamp (v25/v26); head voxelled at 0.3 mm + face-skin
+> smoothing (v30).
 > Face decal sheet: `make_face_decals.py` → `assets/print/face_1to1_600dpi.pdf`.
 > Next work is the prioritised list at the bottom: **Handoff** (Boko next).
 
@@ -64,11 +65,11 @@ rather than parsed from console text. v19 re-sliced after the face change:
 
 | Part | Time | Filament | Layers | Status |
 |---|---|---|---|---|
-| head | 29m 0s | 5.28 g | 191 | slices (v26: lid ridge + mouth clamp; v25 was 29m 6s / 5.34 g) |
+| head | 28m 56s | 5.21 g | 191 | slices (v30: 0.3 mm head + face smoothing) |
 | torso | 1h 42m 49s | 22.21 g | 558 | slices |
 | legs | 38m 27s | 5.30 g | 284 | slices |
 | skirt | 2h 36m 30s | 54.52 g | 424 | slices at **1.0 mm voxel solid** |
-| hair | 1h 7m 47s | 12.93 g | 373 | **slices in v20** as solid clumps (cards never did) |
+| hair | 1h 10m 40s | 13.66 g | 374 | slices at the 0.3 mm head anchor (12.93 g at 0.5 mm) |
 | base | 1h 20m | 50.87 g | 20 | slices |
 | backdrop | 31m 44s | 16.57 g | 15 | slices **only face-down** (`_flat`) |
 
@@ -388,6 +389,36 @@ solid), not a slicer setting.
 Grey Workbench renders hid this; colour does not. The card structure reads as
 torn foil across the back of the head. Another reason the hair has to be
 rebuilt as solid clumps rather than repaired.
+
+## Head resolution: tested, slices, and is NOT the fix (v27-v30)
+
+Hypothesis: the face is bad because the whole body was voxelled at 0.5 mm, and
+0.5 mm is ~7 % of the 28 mm face. Test: cut the head from the **un-remeshed**
+surface and voxel it at 0.3 mm, body unchanged.
+
+| build | head | result |
+|---|---|---|
+| v27 | 0.3 via boolean cut | **broken**: z 129.9..203.5 (73.6 mm), 46 non-manifold — an EXACT boolean on the 8k-boundary source did not cut |
+| v29 | 0.3 via plane bisect + rim fill | slices: 28m 56s / 5.21 g, 142k tris, 48 non-manifold |
+| v30 | v29 + face-skin smoothing | slices: 28m 56s / 5.21 g, 40 non-manifold |
+
+What the finer voxel actually did (see `assets/print/face_three_way.png`):
+
+- it holds more relief (lid +0.35 mm vs 0.5 mm) — the hypothesis was right about
+  resolution;
+- it also **exposes the source's construction**: a raised rim around each lens
+  patch and a jagged mouth patch. The 0.5 mm voxel had been hiding those seams
+  by blurring them.
+
+So a finer head reads *more* like a doll, not more like the figure: this VRM's
+face is a flat-ish plane with decal patches glued into its openings, not a
+sculpt. Smoothing the face skin (materials 4/13, front only, patches untouched)
+recovers part of the difference, but the lens rim survives.
+
+**Rule: do not spend more builds on head resolution.** At 0.3 mm the source's
+own patch construction is the limit, and 40 non-manifold edges are the cost.
+The next real lever is ink and paint (the decal sheet), or a genuinely sculpted
+head, not a smaller voxel.
 
 ## The chest "black gouges" are grooves, not holes (measured, v23)
 
