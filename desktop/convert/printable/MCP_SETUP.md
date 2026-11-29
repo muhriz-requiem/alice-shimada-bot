@@ -1,5 +1,12 @@
 # MCP setup for this project
 
+> **Read `RESEARCH.md` first.** Driving Claude Desktop with windows-mcp is
+> prohibited by Anthropic's Consumer ToS (3.7: no automated access except via an
+> API key or where permitted) and the Store/MSIX build has known local-MCP bugs.
+> The sanctioned route is `claude -p` headless with an API key. The two links
+> below are still useful, but the first one is desktop automation in general —
+> not a way to drive Claude.
+
 Two separate MCP links, on purpose. Do not merge them.
 
 | link | who drives | what it is for |
