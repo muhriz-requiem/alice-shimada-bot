@@ -223,6 +223,63 @@ worst part in the set.
 The line art (bear outlines, maroon border) is therefore **decal/paint work**,
 the same decision as the face: the panel is a clean plate and the art is ink.
 
+## Colour: what 4 filaments actually buy
+
+`render_colors.py` renders the printable parts with per-material colours (and
+Z-banded stripes on the legs) so the colour plan can be judged on the real
+geometry, not on the VRM:
+
+```
+blender -b --python render_colors.py -- --dir assets/print/v18 --out out/
+```
+
+### Measured cost of multi-colour on one plate
+
+Same four parts, same profile, 4 extruders, parts arranged side by side:
+
+| | filament | time (sport) |
+|---|---|---|
+| single colour, per part | **87.1 g** | ~5h 30m |
+| 4 colours, one plate | **358.9 g** | 22h 27m |
+
+Per extruder: 33.4 / 115.5 / 48.1 / 161.9 g for parts that are 5–54 g each.
+That is **4.1× the filament in purge**, because every layer containing more than
+one colour flushes three nozzles. The multi-extruder `time_normal` field parses
+as "44s" and is unusable; the silent/sport fields are 1d 18h / 22h 27m.
+
+### Two ways of avoiding the purge, both rejected by the slicer
+
+| attempt | result |
+|---|---|
+| print the parts in assembly position (stacked) | `gcode path conflicts found between torso.stl and head.stl` — the parts touch at z = 165.3 |
+| Z-banded copies of one part stacked at the same XY | `gcode path conflicts between band_high.stl and band_low.stl` even with a 5 mm gap |
+
+So per-Z-band colour cannot be done by splitting a part into stacked objects.
+It needs per-face/per-part assignment inside a single mesh (3MF), which
+`slice_models` does not expose — it assigns one extruder per input file.
+
+### What 4 colours give without any pipeline change
+
+| area | how |
+|---|---|
+| skirt | separate part, black — 4 extruders not even needed |
+| hair | separate part, blonde (geometry still fails to slice) |
+| base | separate part, green |
+| backdrop | separate part, pink |
+| bodice + bow, shoes, stocking stripes, face | **still paint/decal**, because those regions are fused into the torso and legs |
+
+The mockup makes the limit visible: the torso prints as one white lump with
+white hands, because blouse + pinafore + skin are a single solid after the
+voxel remesh. Splitting the body by garment is the prerequisite for printing
+those regions, and it is a geometry job (each region needs its own closed
+solid), not a slicer setting.
+
+### The hair, in colour
+
+Grey Workbench renders hid this; colour does not. The card structure reads as
+torn foil across the back of the head. Another reason the hair has to be
+rebuilt as solid clumps rather than repaired.
+
 ## Known open issues
 
 1. **Hair does not slice.** Solid cards, alpha-trimmed cards, voxel-fused at
