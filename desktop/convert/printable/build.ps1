@@ -28,6 +28,9 @@ $params = [ordered]@{
     hair_separate   = $true
     skirt_rebuild   = $true
     skirt_thickness = 1.5
+    props           = $true
+    base_size_mm    = "149.8 x 143.2 x 4.0"
+    panel_size_mm   = "144.0 x 108.2 x 3.0"
     blender         = $blender
 }
 
@@ -40,6 +43,14 @@ Write-Host "building $Tag ..."
     --flat-chest --socket-depth 0.9 --hair-thickness 1.1 `
     --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|Error|SANITY'
 if ($LASTEXITCODE -ne 0) { throw "build_figure failed (exit $LASTEXITCODE)" }
+
+# props go into the same tag so a tag is a complete, printable set. The base's
+# toe socket is cut from this build's own legs.stl, so it cannot drift.
+Write-Host "props ..."
+& $blender -b --python (Join-Path $tools 'make_props.py') -- `
+    --out $out --legs (Join-Path $out 'legs.stl') 2>&1 |
+    Select-String -Pattern '\[props\]|Error'
+if ($LASTEXITCODE -ne 0) { throw "make_props failed (exit $LASTEXITCODE)" }
 
 Write-Host "validating ..."
 $report = & python (Join-Path $tools 'check_parts.py') $out 2>&1 | Out-String

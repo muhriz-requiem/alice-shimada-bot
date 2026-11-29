@@ -82,7 +82,10 @@ def main(args):
     files = []
     for a in args:
         if os.path.isdir(a):
-            files += sorted(glob.glob(os.path.join(a, "*.stl")))
+            # *_flat.stl are print-orientation copies of a part already in the
+            # folder; counting them would double the volume and move the COM
+            files += sorted(f for f in glob.glob(os.path.join(a, "*.stl"))
+                            if not f.endswith("_flat.stl"))
         else:
             files.append(a)
     if not files:

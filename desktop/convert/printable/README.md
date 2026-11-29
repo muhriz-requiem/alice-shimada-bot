@@ -190,10 +190,16 @@ standing but slow the outer wall; everything else is short enough not to care.
 ## Remaining new geometry (not in the VRM)
 
 1. **Teddy bear** — body, head, 4 limbs, ear, bandage wraps, button eye.
-2. **Base disc** — flattened oval, 3 mm, irregular edge.
-3. **Backdrop** — bear-flame silhouette, 2 mm extrusion, maroon rim.
+2. ~~Base disc~~ — done, `make_props.py`: 149.8 × 143.2 × 4.0 mm rounded
+   rectangle with an edge ripple, fitted toe socket, backdrop slot.
+3. ~~Backdrop~~ — done: 144 × 108.2 × 3.0 mm flame panel (three bowed tongues),
+   sliced at 16.6 g. Line art is decal/paint work, not geometry.
 4. **Bear-head relief** on the base front.
 5. Pose change A-pose → airborne skip (skirt + hair re-shaped around it).
+
+**The figure faces −Y.** Verified by rendering the head from both sides; the
+build log's native-space "front sign" is misleading. "Behind her" is +Y, which
+is where the backdrop had to go.
 
 ## Next steps
 

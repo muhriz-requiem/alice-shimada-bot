@@ -165,7 +165,10 @@ def main():
     args = ap.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
-    files = sorted(glob.glob(os.path.join(args.dir, "*.stl")))
+    # *_flat.stl is the same part rotated for printing; including it would put
+    # a stray panel lying on the bed in every assembly view
+    files = sorted(f for f in glob.glob(os.path.join(args.dir, "*.stl"))
+                   if not f.endswith("_flat.stl"))
     if not files:
         raise SystemExit(f"no STL in {args.dir}")
 

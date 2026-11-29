@@ -148,6 +148,81 @@ put the lash line in the decal artwork. A printed lash will either vanish or
 come out as a stringy fringe. The anime art already carries the lash line, so
 no lash geometry is needed for the decal route.
 
+## Props: base and backdrop (v1)
+
+Built by `make_props.py` in the same print frame as the figure, so they
+assemble without offsets.
+
+### The figure faces −Y
+
+Verified by rendering the head from both sides: from **+Y you see the back of
+the skull**. The build log's "front sign = +1" line refers to native model
+space before the pose bake, not print space. The first backdrop was therefore
+built at y = −66 and stood **in front of her face**.
+
+```
+blender -b --python make_props.py -- --out assets/print/props_v1
+```
+
+### Dimensions, measured
+
+| | value | from |
+|---|---|---|
+| toe contact | 7 × 9 mm, x −12.3..−5.8, y −6.8..0.6 | v17 legs, z < −1 |
+| skirt back | y +57.1 | v17 skirt |
+| kicked shoe | y up to +72.7, z 13..54 | v17 legs, x > 20 |
+| base | 149.8 × 143.2 × 4.0 mm | rounded rect + 1.2 mm edge ripple |
+| panel | 144 × 108.2 × 3.0 mm | 72 mm half-width blank + 3 bowed tongues |
+
+The panel sits at y 76..79: 18.9 mm behind the skirt but only **3.3 mm clear of
+the kicked shoe**, which is what pushes it back. At 124 mm wide it was narrower
+than the 119 mm skirt and the flames vanished behind the hem — 144 mm makes them
+show on both sides, as in the reference.
+
+### The shoe sinks 1.5 mm into a fitted pocket
+
+With the grass line at the shoe's lowest vertex the pocket can never be
+entered: the figure balances on the tip of a curved sole, a knife-edge contact.
+The grass line is therefore at z = −1.58 (1.5 mm above the sole) and the pocket
+is the shoe's own cross-section there (33-point hull, +0.5 mm for glue), cut
+down to the sole's lowest point.
+
+### Stability with the base (slicer masses, not estimates)
+
+| part | g | com z |
+|---|---|---|
+| head + torso + legs | 32.6 | — |
+| skirt | 54.5 | 94.7 |
+| base | 50.9 | −3.6 |
+| backdrop | 16.6 | 27.9 |
+
+Assembly COM ≈ **(0.6, 11.3, 58.4) mm**. The base's footprint is x ±75,
+y −63..+83, so the tipping margin is ≥ 72 mm in every direction. The figure no
+longer tips: the base alone is heavier than the whole body.
+
+### Sliced
+
+| part | layer | time | filament | layers |
+|---|---|---|---|---|
+| base | 0.20 | 1h 20m | 50.87 g | 20 |
+| backdrop | 0.20 | 31m 44s | 16.57 g | 15 |
+
+`backdrop_flat.stl` is rotated to print face-down. Upright it sliced at 541
+layers — 108 mm of 3 mm-wide wall on a bed-slinger — and would have been the
+worst part in the set.
+
+### Rejected, with the reason
+
+| attempt | result |
+|---|---|
+| raised line art as tubes, boolean-unioned onto the panel | a tube tangent to the face is **silently dropped** by EXACT (775 polys instead of ~5000); sinking it 0.2 mm gave a 400-edge non-manifold mess |
+| smooth Catmull-Rom silhouette | self-intersects **36 times** at the notches; the 300-point concave n-gon cap then fails to tessellate (615 open edges) |
+| chamfered front edge via 2D inset | the miter normal points *outward* at the flame tips; the inset loop reached z = −2.3 instead of inside, leaving 114 open edges |
+| `tessellate_polygon` caps | drops faces on a 300-point outline with near-duplicate vertices; single n-gon caps build clean |
+
+The line art (bear outlines, maroon border) is therefore **decal/paint work**,
+the same decision as the face: the panel is a clean plate and the art is ink.
+
 ## Known open issues
 
 1. **Hair does not slice.** Solid cards, alpha-trimmed cards, voxel-fused at
@@ -161,3 +236,11 @@ no lash geometry is needed for the decal route.
    decision. The three that slice prove it is tolerable in practice.
 4. Silhouette has never been compared to the reference numerically; likeness is
    eyeballed only.
+5. **Boko is not modelled.** The reference has her hugging a teddy bear and the
+   base carries a tan bear-head relief. Both are absent; the VRM's arms hang at
+   her hips with open palms, so a hugging bear needs an arm pose change first.
+6. **Backdrop art is not done.** Geometry only: the pink field, maroon border
+   and two bear outlines are paint/decal work, and no art sheet exists yet.
+7. The base is 50.9 g — heavier than the entire body (32.6 g) because a 4 mm
+   plate at 3 walls is mostly solid. 3 mm would save ~15 g at the cost of 1 mm
+   of socket depth.
