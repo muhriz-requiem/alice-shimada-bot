@@ -20,15 +20,15 @@ $params = [ordered]@{
     vrm             = "assets/models/Alice VRM/Alice_original.vrm"
     height_mm       = [double]$Height
     voxel_mm        = 0.5
-    head_voxel_mm   = 0.3        # v27: face detail; body stays at 0.5
+    head_voxel_mm   = 0.5        # v33: back to the smooth base (0.3 exposed patch rims)
     pose            = "skip"
     flat_chest      = $true
     socket_depth_mm = 0.0        # waterslide film needs no seat
     crotch_smooth   = $true
     nose_smooth     = $true      # v21: round the wedge nose fin
-    eyelid_ridge_mm = 1.0        # v24: upper-lid edge for the eye decals
-    face_smooth     = $true      # v30: blend patch seams out of the face skin
-    mouth_clamp     = $true      # v26: pull the mouth patch back to a lip
+    eyelid_ridge_mm = 0.0        # v33: no raised lid - paint carries it
+    face_smooth     = $false     # v33: replaced by flatten_face
+    mouth_clamp     = $false     # v33: mouth is flat; decal carries the smile
     hair_mode       = "clumps"   # v20: closed solids, cards do not slice
     hair_clump_voxel = 0.45
     hair_thickness  = 1.1        # legacy card mode only
@@ -46,8 +46,8 @@ Remove-Item (Join-Path $out '*.stl') -ErrorAction SilentlyContinue
 
 Write-Host "building $Tag ..."
 & $blender -b --python (Join-Path $tools 'build_figure.py') -- `
-    --vrm $vrm --out $out --height $Height --pose skip --head-voxel 0.3 `
-    --flat-chest --socket-depth 0 --smooth-nose --smooth-face --eyelid-ridge 1.0 `
+    --vrm $vrm --out $out --height $Height --pose skip --head-voxel 0.5 `
+    --flat-chest --socket-depth 0 --smooth-nose --flatten-face --no-mouth-clamp `
     --hair-clumps --clump-voxel 0.45 `
     --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|\[hair\]|Error|SANITY'
 if ($LASTEXITCODE -ne 0) { throw "build_figure failed (exit $LASTEXITCODE)" }

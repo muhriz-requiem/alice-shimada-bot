@@ -312,6 +312,161 @@ def carve_face(obj, marks, depth, front_sign=1.0, strength=0.9):
     log(f"face sockets carved: {total} verts, depth {depth * 1000:.2f} mm (native)")
 
 
+def flatten_features(obj, marks, front_sign, sf, strength=0.95,
+                     max_shift_mm=2.0, mouth_mm=(3.6, 2.6), front_min=0.070):
+    """Flatten the eyes and mouth onto local planes, with a smooth rim.
+
+    Requested: nothing raised. Eyelid, lash line and smile come from ink/paint.
+
+    History of this function, measured:
+      v33  30-iteration Laplacian: head volume 11.4 -> 5.6 cm3 (face caved in),
+           90 non-manifold. A Laplacian shrinks toward neighbours; it cannot
+           flatten a pad without pulling the whole panel inward.
+      v34  plane fit with a hard 1.35-radius rim: mouth fixed, but ragged folds
+           where the flattened ellipse met the cheeks, and the chin
+           over-flattened because the mouth mark is the 20 mm patch, not the
+           lips (4.5 mm shift).
+
+    So: a smoothstep rim (zero slope at the boundary, so no fold), a per-feature
+    radius, and the mouth driven by an explicit lip-sized ellipse rather than by
+    its patch mark.
+    """
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+
+    def fit_plane(pts):
+        import numpy as np
+        n = len(pts)
+        sx = sum(p.x for p in pts); sz = sum(p.z for p in pts); sy = sum(p.y for p in pts)
+        sxx = sum(p.x * p.x for p in pts); szz = sum(p.z * p.z for p in pts)
+        sxz = sum(p.x * p.z for p in pts)
+        sxy = sum(p.x * p.y for p in pts); szy = sum(p.z * p.y for p in pts)
+        A = np.array([[n, sx, sz], [sx, sxx, sxz], [sz, sxz, szz]], dtype=float)
+        rhs = np.array([sy, sxy, szy], dtype=float)
+        try:
+            a, b, c = np.linalg.solve(A, rhs)
+        except np.linalg.LinAlgError:
+            a, b, c = sy / max(1, n), 0.0, 0.0
+        return float(a), float(b), float(c)
+
+    done = 0
+    for name, (cx, cy, cz, rx, rz) in marks.items():
+        if name == "mouth":
+            ax, az = mouth_mm[0] / sf, mouth_mm[1] / sf
+        else:
+            ax, az = max(rx, 1e-6) * 1.7, max(rz, 1e-6) * 1.7
+
+        ring = [v.co for v in bm.verts
+                if front_sign * (v.co.y - cy) > 0.0
+                and 1.0 <= math.hypot((v.co.x - cx) / ax, (v.co.z - cz) / az) <= 1.6]
+        if len(ring) < 12:
+            log(f"  {name}: too few ring verts ({len(ring)}); skipped")
+            continue
+        a, b, c = fit_plane(ring)
+
+        moved = 0
+        worst = 0.0
+        cap = max_shift_mm / sf
+        for v in bm.verts:
+            if front_sign * (v.co.y - cy) < 0.0:
+                continue
+            r = math.hypot((v.co.x - cx) / ax, (v.co.z - cz) / az)
+            if r >= 1.0:
+                continue
+            t = 1.0 - r * r
+            w = strength * t * t
+            d = (a + b * v.co.x + c * v.co.z) - v.co.y
+            d = max(-cap, min(cap, d))
+            v.co.y += d * w
+            moved += 1
+            worst = max(worst, abs(d * w))
+        resid = max((abs(v.co.y - (a + b * v.co.x + c * v.co.z))
+                     for v in bm.verts
+                     if front_sign * (v.co.y - cy) > 0.0
+                     and math.hypot((v.co.x - cx) / ax, (v.co.z - cz) / az) < 0.7),
+                    default=0.0) * sf
+        done += 1
+        log(f"  {name}: radius {ax * sf:.1f}x{az * sf:.1f} mm, moved {moved}, "
+            f"max shift {worst * sf:.2f} mm, residual {resid:.2f} mm")
+
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"face flattened: {done} features, smoothstep rim, no ridges added")
+
+
+def flatten_face(obj, front_sign, sf, x_max_mm=15.0, z0_mm=170.0,
+                 z1_mm=196.0, iterations=30, factor=0.7, front_min=0.070):
+    """Make the eye and mouth area one smooth, essentially flat panel.
+
+    Requested by the user: nothing raised. The eyelid, lash line and smile are
+    carried by the decal and by paint, so the geometry must not add pads, rims
+    or ridges that would fight the decal or cast their own shadows.
+
+    Why the existing face does not satisfy that: the eye lenses (materials 9/10)
+    and the mouth (3) are patches plugged into holes, so after remeshing they
+    read as raised pads with rims, and the mouth as a blob. A Laplacian over the
+    whole face region is the only cheap way to erase them while keeping the
+    skull: it flattens the pads toward the surrounding surface without cutting
+    holes (the v18 lesson: dropping the patches printed a skull).
+
+    The weight fades at the region edge, so the panel blends into the cheeks
+    instead of ending in a step.
+    """
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    xm = x_max_mm / sf
+    z0, z1 = z0_mm / sf, z1_mm / sf
+
+    sel = {}
+    for v in bm.verts:
+        if not (z0 <= v.co.z <= z1):
+            continue
+        if abs(v.co.x) > xm:
+            continue
+        if front_sign * v.co.y < front_min:
+            continue
+        fx = 1.0 - (abs(v.co.x) / xm) ** 4
+        fz = min((v.co.z - z0) / 0.15, (z1 - v.co.z) / 0.15)
+        w = max(0.0, min(fx, fz, 1.0))
+        if w > 0.02:
+            sel[v] = w
+    if not sel:
+        bm.free()
+        log("face region empty; nothing flattened")
+        return
+
+    def relief():
+        eye = [front_sign * v.co.y for v in sel
+               if abs(v.co.x) < 0.030]
+        return (max(eye) - min(eye)) * sf if eye else 0.0
+
+    before = relief()
+    for _ in range(iterations):
+        moves = {}
+        for v, w in sel.items():
+            nb = [e.other_vert(v).co for e in v.link_edges]
+            if not nb:
+                continue
+            avg = Vector((0.0, 0.0, 0.0))
+            for c in nb:
+                avg += c
+            avg /= len(nb)
+            moves[v] = v.co.lerp(avg, factor * w)
+        for v, co in moves.items():
+            v.co = co
+    after = relief()
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"face flattened: {len(sel)} verts, {iterations} iters, "
+        f"relief {before:.2f} -> {after:.2f} mm (no added ridges)")
+
+
 FACE_SKIN = {4, 13}       # face shell, head skin
 
 
@@ -1096,6 +1251,9 @@ def main():
                     help="skip smoothing the modelled crotch bulge")
     ap.add_argument("--smooth-nose", action="store_true",
                     help="round the wedge nose fin (region Laplacian, rest pose)")
+    ap.add_argument("--flatten-face", action="store_true",
+                    help="smooth the eye+mouth area into one flat panel; no "
+                         "raised lid or lash geometry - paint carries those")
     ap.add_argument("--smooth-face", action="store_true",
                     help="blend lens/mouth patch seams out of the face skin")
     ap.add_argument("--no-mouth-clamp", action="store_true",
@@ -1136,6 +1294,8 @@ def main():
         smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
     if args.smooth_nose:
         smooth_nose(obj, front_sign, sf)
+    if args.flatten_face:
+        flatten_features(obj, face_marks, front_sign, sf)
     if args.smooth_face:
         smooth_face(obj, front_sign)
     if not args.no_mouth_clamp:
