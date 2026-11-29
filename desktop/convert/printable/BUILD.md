@@ -1,5 +1,11 @@
 # Canonical build — what was made, with what, and what it printed
 
+> **v31 exists but is a REGRESSION — do not use it as current.** A Claude Desktop
+> session rebuilt the head; it slices at 0.10 mm but its face is two deep eye
+> sockets with raised rims plus a protruding muzzle, i.e. the v18 skull failure
+> mode. Measurements and resume notes: `HANDOFF_v31.md`; comparison render at
+> `assets/print/face_decals_v31.png`.
+>
 > **CURRENT: v30** (`assets/print/v30/`, `manifest.json` beside the parts).
 > Slice-verified: head, torso, legs, skirt, base, backdrop, **hair**.
 > Hair rebuilt as solid clumps (v20, `make_hair.py`); nose softened (v23);
