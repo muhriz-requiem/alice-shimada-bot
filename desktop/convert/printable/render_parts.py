@@ -82,21 +82,49 @@ def make_camera(sc, span):
     cd = bpy.data.cameras.new("cam")
     cd.type = "ORTHO"
     cd.ortho_scale = span
+    # ortho ignores distance for scale but still clips, and the camera is
+    # parked far away so the whole assembly is behind the near plane
+    cd.clip_start = 0.01
+    cd.clip_end = 1.0e5
     cam = bpy.data.objects.new("cam", cd)
     sc.collection.objects.link(cam)
     sc.camera = cam
     return cam
 
 
-def shoot(sc, cam, center, span, view, path):
+def shoot(sc, cam, center, path, view, corners, margin=1.06):
     d, rot = VIEWS[view]
     dv = Vector(d).normalized()
-    cam.location = center + dv * span * 3.0
-    cam.rotation_euler = [a * 3.141592653589793 / 180.0 for a in rot]
-    cam.data.ortho_scale = span
+    cam.location = center + dv * 5000.0
+    cam.rotation_euler = (-dv).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+
+    # project the bbox corners into camera space so nothing is cropped: in a
+    # portrait render ortho_scale is the VERTICAL extent, so width needs U*res_y/res_x
+    inv = cam.matrix_world.inverted()
+    xs, ys = [], []
+    for c in corners:
+        p = inv @ c
+        xs.append(p.x)
+        ys.append(p.y)
+    u_ext = max(xs) - min(xs)
+    v_ext = max(ys) - min(ys)
+    rx, ry = sc.render.resolution_x, sc.render.resolution_y
+    cam.data.ortho_scale = max(v_ext, u_ext * ry / rx) * margin
+
     sc.render.filepath = path
+    if os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
     bpy.ops.render.render(write_still=True)
     print("RENDER", os.path.basename(path))
+
+
+def corners_of(lo, hi):
+    return [Vector((x, y, z)) for x in (lo.x, hi.x)
+            for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
 
 
 def make_section(obj, axis="y"):
@@ -146,12 +174,12 @@ def main():
     objs = import_stls(files)
     lo, hi = bounds(objs)
     center = (lo + hi) / 2
-    span = max((hi - lo)) * 1.08
-    cam = make_camera(sc, span)
+    corners = corners_of(lo, hi)
+    cam = make_camera(sc, max((hi - lo)))
 
     for view in ("front", "right", "back", "iso"):
-        shoot(sc, cam, center, span, view,
-              os.path.join(args.out, f"full_{view}.png"))
+        shoot(sc, cam, center, os.path.join(args.out, f"full_{view}.png"),
+              view, corners)
 
     # per-part three-quarter views
     for path in files:
@@ -161,18 +189,16 @@ def main():
         objs = import_stls([path])
         lo, hi = bounds(objs)
         center = (lo + hi) / 2
-        span = max((hi - lo)) * 1.15
-        cam = make_camera(sc, span)
-        shoot(sc, cam, center, span, "iso",
-              os.path.join(args.out, f"{name}_iso.png"))
+        corners = corners_of(lo, hi)
+        cam = make_camera(sc, max((hi - lo)))
+        shoot(sc, cam, center, os.path.join(args.out, f"{name}_iso.png"),
+              "iso", corners)
         if name in ("torso", "head", "legs"):
             dup = make_section(objs[0])
             lo2, hi2 = bounds([dup])
             c2 = (lo2 + hi2) / 2
-            s2 = max((hi2 - lo2)) * 1.15
-            cam.data.ortho_scale = s2
-            shoot(sc, cam, c2, s2, "front",
-                  os.path.join(args.out, f"{name}_section.png"))
+            shoot(sc, cam, c2, os.path.join(args.out, f"{name}_section.png"),
+                  "front", corners_of(lo2, hi2))
 
 
 if __name__ == "__main__":

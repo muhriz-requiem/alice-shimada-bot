@@ -69,14 +69,14 @@ def import_vrm(path):
     return meshes[0]
 
 
-def flatten_bust(obj, z0=143.0, z1=170.0, x_max=24.0, y_plane=-9.0,
-                 strength=0.9):
+def flatten_bust(obj, z0=143.0, z1=170.0, x_max=24.0, y_plane=9.0,
+                 front_sign=1.0, strength=0.9):
     """Flatten the chest. Must run in the REST pose: after posing, the folded
     arms sit in front of the chest and any depth test would catch them too.
 
-    Front is -Y (eyes sit at y=-13.7), the bust reaches y=-15.7 and the
-    ribcage is near y=-9, so vertices in front of y_plane are pulled back to it
-    with a quartic falloff at the x and z edges to avoid a hard crease.
+    y_plane is the allowed protrusion *in front of the body axis*, in the same
+    units as the mesh. front_sign says which way "front" points in local space,
+    because that space is rotated 180 deg about Z relative to world.
     """
     me = obj.data
     bm = bmesh.new()
@@ -85,23 +85,25 @@ def flatten_bust(obj, z0=143.0, z1=170.0, x_max=24.0, y_plane=-9.0,
     half = max(1e-6, (z1 - z0) / 2.0)
     moved = 0
     for v in bm.verts:
-        y = v.co.y
-        if y >= y_plane or not (z0 <= v.co.z <= z1):
+        if not (z0 <= v.co.z <= z1):
             continue
         ax = abs(v.co.x)
         if ax > x_max:
+            continue
+        d = front_sign * v.co.y
+        if d <= y_plane:
             continue
         fx = 1.0 - (ax / x_max) ** 4
         fz = 1.0 - (abs(v.co.z - zc) / half) ** 4
         w = max(0.0, min(fx, fz)) * strength
         if w <= 0.0:
             continue
-        v.co.y = y + (y_plane - y) * w
+        v.co.y = front_sign * (d + (y_plane - d) * w)
         moved += 1
     bm.to_mesh(me)
     bm.free()
     me.update()
-    log(f"bust flattened: {moved} verts pulled to y={y_plane}")
+    log(f"bust flattened: {moved} verts pulled to {y_plane:.4f}")
 
 
 def smooth_crotch(obj, z0=70.0, z1=104.0, x_max=16.0, iterations=10,
@@ -159,6 +161,78 @@ def smooth_crotch(obj, z0=70.0, z1=104.0, x_max=16.0, iterations=10,
     log(f"crotch smoothed: {len(sel)} verts, {iterations} bmesh iters")
 
 
+FACE_MARKS = {"eye_l": 9, "eye_r": 10, "mouth": 3}
+
+
+def collect_face_marks(obj):
+    """Record where the eye and mouth decals sit BEFORE they are dropped. Those
+    coordinates are the artist's own feature placement, so they beat eyeballing
+    socket positions later.
+
+    Also returns the FRONT SIGN. The mesh's local space here is rotated 180 deg
+    about Z relative to world (prepare() applies that transform), so "front" is
+    +Y in this space and -Y afterwards. Getting this wrong silently flattens
+    the back instead of the bust.
+    """
+    me = obj.data
+    marks = {}
+    for name, mi in FACE_MARKS.items():
+        vs = set()
+        for p in me.polygons:
+            if p.material_index == mi:
+                vs.update(p.vertices)
+        if not vs:
+            continue
+        pts = [me.vertices[i].co for i in vs]
+        cx = sum(p.x for p in pts) / len(pts)
+        cy = sum(p.y for p in pts) / len(pts)
+        cz = sum(p.z for p in pts) / len(pts)
+        rx = max(abs(p.x - cx) for p in pts)
+        rz = max(abs(p.z - cz) for p in pts)
+        marks[name] = (cx, cy, cz, rx, rz)
+        log(f"face mark {name}: centre=({cx:.3f},{cy:.3f},{cz:.3f}) "
+            f"r=({rx:.3f},{rz:.3f})")
+
+    centre_y = sum(v.co.y for v in me.vertices) / max(1, len(me.vertices))
+    eye_y = marks.get("eye_l", marks.get("eye_r", (0, centre_y, 0)))[1]
+    front_sign = 1.0 if eye_y > centre_y else -1.0
+    log(f"front sign = {front_sign:+.0f} (eyes y={eye_y:.3f}, "
+        f"body y={centre_y:.3f})")
+    return marks, front_sign
+
+
+def carve_face(obj, marks, depth, front_sign=1.0, strength=0.9):
+    """Shallow elliptical recesses where the decals were, so waterslide eyes
+    and mouth have a seat instead of floating on a blank curve.
+
+    Front is -Y, so pushing +Y pushes INTO the head."""
+    if not marks:
+        return
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    total = 0
+    for name, (cx, cy, cz, rx, rz) in marks.items():
+        ax = max(rx * 1.15, 1e-4)
+        az = max(rz * 1.15, 1e-4)
+        d = depth * (0.6 if name == "mouth" else 1.0)
+        for v in bm.verts:
+            dx = (v.co.x - cx) / ax
+            dz = (v.co.z - cz) / az
+            r2 = dx * dx + dz * dz
+            if r2 > 1.0:
+                continue
+            if front_sign * (v.co.y - cy) < -az:
+                continue          # don't touch the back of the head
+            v.co.y -= front_sign * d * (1.0 - r2) * strength
+            total += 1
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"face sockets carved: {total} verts, depth {depth * 1000:.2f} mm (native)")
+
+
 def pose_and_bake(obj, pose_name):
     """Apply a named pose from poses.py and bake it into the mesh, so the
     remesh/split stages see the posed geometry rather than the rest pose."""
@@ -187,17 +261,117 @@ def pose_and_bake(obj, pose_name):
 HAIR_MATERIALS = {7, 8}
 
 
-def thicken_hair(obj, thickness_mm, hair_voxel_mm=0.8):
-    """Hair is a stack of zero-thickness cards. Voxel remeshing them directly
-    shreds them into separated strips with holes, so give each card real
-    thickness first.
+def trim_hair_alpha(obj, threshold=0.45):
+    """Hair cards get their wispy shape from the texture's ALPHA channel. Their
+    geometry is a full rectangle, so solidifying without trimming turns the
+    bangs into a solid curtain over the face - which is exactly what happened.
 
-    Two traps already hit here:
-      - Solidify's vertex_group only scales displacement, it still duplicates
-        EVERY face (weight 0 -> a coincident second surface).
-      - Setting polygon.select in object mode does not flush to vertices, so
-        mesh.separate grabbed the whole mesh.
-    Hence: split the faces by bmesh, solidify only the hair object, join back.
+    Sample the base-colour texture's alpha at each hair face and delete the
+    transparent ones. The card outline in the texture becomes real geometry.
+    """
+    import numpy as np
+
+    me = obj.data
+    if not me.uv_layers:
+        log("no UV layer; cannot alpha-trim hair")
+        return
+    uvl = me.uv_layers.active.data
+
+    cache = {}
+
+    def image_for(mat):
+        if mat is None or mat.node_tree is None:
+            return None
+        if mat.name in cache:
+            return cache[mat.name]
+        arr = None
+        for n in mat.node_tree.nodes:
+            if n.type == "TEX_IMAGE" and n.image is not None:
+                im = n.image
+                w, h = im.size
+                if w == 0 or h == 0:
+                    continue
+                arr = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+                break
+        cache[mat.name] = arr
+        return arr
+
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    uv_bm = bm.loops.layers.uv.active
+    if uv_bm is None:
+        bm.free()
+        log("bmesh has no UV layer; cannot alpha-trim hair")
+        return
+
+    drop = []
+    kept = 0
+    for f in bm.faces:
+        if f.material_index not in HAIR_MATERIALS:
+            continue
+        mat = me.materials[f.material_index] if f.material_index < len(me.materials) else None
+        img = image_for(mat)
+        if img is None:
+            continue
+        h, w = img.shape[:2]
+        u = sum(l[uv_bm].uv.x for l in f.loops) / len(f.loops) % 1.0
+        v = sum(l[uv_bm].uv.y for l in f.loops) / len(f.loops) % 1.0
+        x = min(w - 1, max(0, int(u * w)))
+        y = min(h - 1, max(0, int(v * h)))
+        if img[y, x, 3] < threshold:
+            drop.append(f)
+        else:
+            kept += 1
+
+    if drop:
+        bmesh.ops.delete(bm, geom=drop, context="FACES")
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"hair alpha-trim: kept {kept} faces, dropped {len(drop)} "
+        f"(threshold {threshold})")
+
+
+def smooth_all(obj, iterations=2, factor=0.25):
+    """Light Laplacian pass to knock voxel stair-stepping off a just-remeshed
+    surface without rounding the forms."""
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    for _ in range(iterations):
+        moves = {}
+        for v in bm.verts:
+            nb = [e.other_vert(v).co for e in v.link_edges]
+            if not nb:
+                continue
+            avg = Vector((0.0, 0.0, 0.0))
+            for c in nb:
+                avg += c
+            avg /= len(nb)
+            moves[v] = v.co.lerp(avg, factor)
+        for v, co in moves.items():
+            v.co = co
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def thicken_hair(obj, thickness_mm, hair_voxel_mm=0.0, join=True):
+    """Hair is a stack of zero-thickness cards.
+
+    Two modes:
+      join=True  - solidify, voxel-fuse, and join back into the body. Durable,
+                   but any voxel fine enough to print fuses the bangs into a
+                   plate over the face, and coarser voxels make it a helmet.
+      join=False - solidify only, keep as a separate object. The authored
+                   locks and the gaps between them survive, which is the only
+                   way the face stays readable and the hair looks like the
+                   sculpt. Prints as a garage-kit hair piece.
     """
     me = obj.data
     bm = bmesh.new()
@@ -241,23 +415,27 @@ def thicken_hair(obj, thickness_mm, hair_voxel_mm=0.8):
     bpy.context.view_layer.objects.active = hair
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
-    # Solid cards still intersect each other and the head, which the body
-    # remesh turns into shards. Fuse them into clumps on their own first, at a
-    # coarser voxel than the body: hair is the one region where losing detail
-    # costs nothing, and shards are the single worst-looking failure.
-    rm = hair.modifiers.new("hairvox", "REMESH")
-    rm.mode = "VOXEL"
-    rm.voxel_size = hair_voxel_mm
-    rm.use_smooth_shade = True
-    bpy.ops.object.modifier_apply(modifier=rm.name)
+    if hair_voxel_mm > 0.0:
+        rm = hair.modifiers.new("hairvox", "REMESH")
+        rm.mode = "VOXEL"
+        rm.voxel_size = hair_voxel_mm
+        rm.use_smooth_shade = True
+        bpy.ops.object.modifier_apply(modifier=rm.name)
+        smooth_all(hair, iterations=2, factor=0.3)
 
-    bpy.ops.object.select_all(action="DESELECT")
-    hair.select_set(True)
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.join()
-    log(f"hair thickened: {len(hair_faces)} cards -> "
-        f"mesh now {len(obj.data.polygons)} faces")
+    if join:
+        bpy.ops.object.select_all(action="DESELECT")
+        hair.select_set(True)
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.join()
+        log(f"hair fused into body: {len(hair_faces)} cards -> "
+            f"mesh now {len(obj.data.polygons)} faces")
+        return None
+
+    log(f"hair kept separate: {len(hair_faces)} cards, "
+        f"{len(hair.data.polygons)} faces after solidify")
+    return hair
 
 
 def strip_materials(obj):
@@ -354,7 +532,9 @@ def remesh(obj, voxel_mm, target_tris):
 # Rebuilt skirt tiers: (z_top, z_bottom, r_top, r_bottom, lobes, phase), mm.
 # Measured from the source skirt: z 50-118, radius 16 -> 59 mm.
 SKIRT_TIERS = (
-    (132.0, 104.0, 14.0, 38.0, 8, 0.0),
+    # top tier starts high and narrow so its rim tucks INSIDE the bodice and
+    # hides the torso's cut edge at the waist
+    (142.0, 104.0, 12.0, 38.0, 8, 0.0),
     (118.0, 88.0, 22.0, 50.0, 10, 0.7),
     (102.0, 60.0, 30.0, 59.0, 12, 1.4),
 )
@@ -554,19 +734,28 @@ def main():
     ap.add_argument("--no-skirt", action="store_true",
                     help="keep the source skirt instead of rebuilding it")
     ap.add_argument("--pose", default=None, help="pose name from poses.py")
-    ap.add_argument("--hair-thickness", type=float, default=0.9, help="mm")
-    ap.add_argument("--hair-voxel", type=float, default=0.8,
-                    help="mm; coarser than the body, fuses hair cards")
+    ap.add_argument("--hair-thickness", type=float, default=1.1, help="mm")
+    ap.add_argument("--hair-voxel", type=float, default=0.0,
+                    help="mm; 0 keeps the hair as separate solid cards")
+    ap.add_argument("--hair-fused", action="store_true",
+                    help="fuse hair into the body instead of a separate part")
+    ap.add_argument("--hair-alpha", type=float, default=0.45,
+                    help="alpha threshold for trimming hair card outlines")
+    ap.add_argument("--no-hair-trim", action="store_true",
+                    help="keep full hair cards instead of alpha-trimming them")
     ap.add_argument("--flat-chest", action="store_true",
                     help="flatten the bust before posing (rest-pose pass)")
     ap.add_argument("--no-crotch", action="store_true",
                     help="skip smoothing the modelled crotch bulge")
+    ap.add_argument("--no-face-sockets", action="store_true",
+                    help="skip carving eye/mouth recesses")
     args = ap.parse_args(argv)
 
     os.makedirs(args.out, exist_ok=True)
     obj = import_vrm(args.vrm)
     log(f"imported {obj.name!r}: {len(obj.data.polygons)} polys")
 
+    face_marks, front_sign = collect_face_marks(obj)
     strip_materials(obj)
 
     # Everything up to prepare() runs in the model's NATIVE units. The armature
@@ -575,16 +764,20 @@ def main():
     # throws vertices ~45 mm. So pose and body edits happen first, scale after.
     sf = args.height / max(obj.dimensions)
     if args.flat_chest:
-        flatten_bust(obj, z0=143.0 / sf, z1=170.0 / sf,
-                     x_max=24.0 / sf, y_plane=-9.0 / sf)
+        flatten_bust(obj, z0=143.0 / sf, z1=170.0 / sf, x_max=24.0 / sf,
+                     y_plane=9.0 / sf, front_sign=front_sign)
+    if not args.no_face_sockets:
+        carve_face(obj, face_marks, depth=0.45 / sf, front_sign=front_sign)
     if not args.no_crotch:
         smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
     if args.pose:
         pose_and_bake(obj, args.pose)
 
     prepare(obj, args.height)
-    thicken_hair(obj, args.hair_thickness, args.hair_voxel)
-
+    if not args.no_hair_trim:
+        trim_hair_alpha(obj, args.hair_alpha)
+    hair_obj = thicken_hair(obj, args.hair_thickness, args.hair_voxel,
+                            join=args.hair_fused)
     skirt_obj = None
     if not args.no_skirt:
         cx, cy = waist_center(obj)
@@ -617,6 +810,8 @@ def main():
 
     if skirt_obj is not None:
         export_obj(skirt_obj, os.path.join(args.out, "skirt.stl"))
+    if hair_obj is not None:
+        export_obj(hair_obj, os.path.join(args.out, "hair.stl"))
 
 
 if __name__ == "__main__":

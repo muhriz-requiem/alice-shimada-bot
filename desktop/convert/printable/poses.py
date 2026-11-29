@@ -19,9 +19,10 @@ POSES = {
         # torso: forward lean plus a roll toward her left (4th value = twist)
         "上半身": (-0.06, -0.10, 1.0, 12.0),
         "上半身2": (-0.04, -0.06, 1.0, 8.0),
-        # head: looking slightly down and to her right, counter-twisted
-        "首": (-0.05, -0.12, 1.0, -8.0),
-        "頭": (-0.04, -0.14, 1.0, -6.0),
+        # head: looking slightly down and to her right, counter-twisted.
+        # Keep the tilt shallow or the bangs hide the whole face.
+        "首": (-0.03, -0.07, 1.0, -8.0),
+        "頭": (-0.02, -0.08, 1.0, -6.0),
 
         # arms folded up in front of the chest, holding the bear.
         # forearms point forward rather than inward, so the hands stay apart
