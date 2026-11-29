@@ -76,3 +76,21 @@ a candidate. If Claude continues, the instruction must be explicit and negative:
 
 Operational notes: the bridge stalls if a Blender call runs long on the main thread - keep calls
 under ~15 s, avoid viewport captures on the 150k-tri scene, and save before any heavy pass.
+
+## Outcome (after v32)
+
+A later session produced head_v3 = v30 head + a 1.39 mm Gaussian nose bump
+(3,697 verts, 0 flipped triangles, longest edge 0.543 -> 0.578 mm, bbox
+unchanged) and exported it as ssets/print/v32/head.stl.
+
+Measurements: check_parts 142,328 tris, 11.2 cm3, 40 non-manifold; slice at
+0.10 mm **OK** (56m 27s, 5.28 g, 381 layers).
+
+**Verdict: the finer head is the wrong direction.** Comparing v26 (0.5 mm head),
+v30 (0.3 mm + face smoothing) and v32 (v30 + nose) at one angle with the decals
+composited (ssets/print/face_v26_vs_v32.png), the 0.3 mm head shows the
+source's lens-patch rims and the nose bump becomes a hard mid-face ridge. v26
+reads like skin; v32 reads like a prosthetic.
+
+So: v26's head is the face base. Further head progress needs a real sculpt, not
+another displacement pass.

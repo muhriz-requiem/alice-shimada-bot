@@ -1,10 +1,15 @@
 # Canonical build — what was made, with what, and what it printed
 
-> **v31 exists but is a REGRESSION — do not use it as current.** A Claude Desktop
-> session rebuilt the head; it slices at 0.10 mm but its face is two deep eye
-> sockets with raised rims plus a protruding muzzle, i.e. the v18 skull failure
-> mode. Measurements and resume notes: `HANDOFF_v31.md`; comparison render at
-> `assets/print/face_decals_v31.png`.
+> **The finer head is a dead end for the face — measured three ways.** v26
+> (0.5 mm head), v30 (0.3 mm + face smoothing) and v32 (v30 + a measured 1.39 mm
+> nose bump) were compared at the same angle with the decals composited. The
+> 0.3 mm head exposes the source's lens-patch rims and the nose bump turns the
+> mid-face into a hard ridge, so v32 reads more like a prosthetic than v26.
+> **v26 is the best face base we have.**
+>
+> v31 (Claude's first attempt) is worse still — dragged eye patches, one eye
+> hollowed, protruding lip. It and v32 both slice at 0.10 mm, so this is a
+> likeness verdict, not a printability one. See `HANDOFF_v31.md`.
 >
 > **CURRENT: v30** (`assets/print/v30/`, `manifest.json` beside the parts).
 > Slice-verified: head, torso, legs, skirt, base, backdrop, **hair**.
