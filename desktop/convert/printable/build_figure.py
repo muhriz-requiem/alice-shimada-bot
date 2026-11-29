@@ -28,13 +28,18 @@ ADDONS_EXTRA = ("bl_ext.blender_org.print3d_toolbox",)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Materials that must not reach a printed solid. See printable/README.md.
+#
+# 3 (mouth) and 9/10 (eye lenses) are NOT decals to drop: they are the patches
+# that plug openings in the face skin. The source face has 8,088 boundary edges
+# and the eye/mouth openings are bordered by materials 13+9/10 and 13+3. Drop
+# them and the holes get capped flat by close_mesh; carve the sockets on top and
+# the head prints as a skull - two empty sockets and a mouth pit. Keeping them
+# closes the face with its intended curvature and the eye gets a real lens bulge
+# for the waterslide decal to sit on.
 DROP_MATERIALS = {
     1, 2,            # bust alpha overlays
-    3,               # mouth
     6,               # nip decal
-    9, 10,           # eye L/R
-    11,              # skin highlight
-    12,              # eyebrows
+    12,              # eyebrows (thin overlay, painted back on)
     14, 15,          # kupa decal
     18, 19,          # pants, bra (hidden interior)
 }
@@ -763,7 +768,10 @@ def main():
                     help="flatten the bust before posing (rest-pose pass)")
     ap.add_argument("--no-crotch", action="store_true",
                     help="skip smoothing the modelled crotch bulge")
-    ap.add_argument("--socket-depth", type=float, default=0.9,
+    # 0 by default: waterslide film is 0.02 mm and needs no seat. A carve
+    # shallower than the 0.5 mm voxel is erased anyway, and a deeper one is
+    # exactly the crater that made the face read as a skull.
+    ap.add_argument("--socket-depth", type=float, default=0.0,
                     help="mm; must exceed the remesh voxel (0.5) or it is smoothed away")
     ap.add_argument("--no-face-sockets", action="store_true",
                     help="skip carving eye/mouth recesses")
@@ -784,7 +792,7 @@ def main():
     if args.flat_chest:
         flatten_bust(obj, z0=143.0 / sf, z1=170.0 / sf, x_max=24.0 / sf,
                      y_plane=9.0 / sf, front_sign=front_sign)
-    if not args.no_face_sockets:
+    if not args.no_face_sockets and args.socket_depth > 0.0:
         carve_face(obj, face_marks, depth=args.socket_depth / sf,
                    front_sign=front_sign)
         log(f"  (socket depth {args.socket_depth:.2f} mm vs voxel "

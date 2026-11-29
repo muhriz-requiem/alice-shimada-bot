@@ -22,7 +22,7 @@ $params = [ordered]@{
     voxel_mm        = 0.5
     pose            = "skip"
     flat_chest      = $true
-    socket_depth_mm = 0.9
+    socket_depth_mm = 0.0        # waterslide film needs no seat
     crotch_smooth   = $true
     hair_thickness  = 1.1
     hair_separate   = $true
@@ -40,7 +40,7 @@ Remove-Item (Join-Path $out '*.stl') -ErrorAction SilentlyContinue
 Write-Host "building $Tag ..."
 & $blender -b --python (Join-Path $tools 'build_figure.py') -- `
     --vrm $vrm --out $out --height $Height --pose skip `
-    --flat-chest --socket-depth 0.9 --hair-thickness 1.1 `
+    --flat-chest --socket-depth 0 --hair-thickness 1.1 `
     --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|Error|SANITY'
 if ($LASTEXITCODE -ne 0) { throw "build_figure failed (exit $LASTEXITCODE)" }
 
