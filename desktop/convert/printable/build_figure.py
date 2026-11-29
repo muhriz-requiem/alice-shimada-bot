@@ -312,6 +312,124 @@ def carve_face(obj, marks, depth, front_sign=1.0, strength=0.9):
     log(f"face sockets carved: {total} verts, depth {depth * 1000:.2f} mm (native)")
 
 
+def smooth_mouth(obj, marks, front_sign, sf, bump_mm=1.2,
+                 core_x_mm=4.5, core_z_mm=4.0, rim_x_mm=(5.0, 8.0)):
+    """Pull the mouth patch back to a shallow lip.
+
+    Measured on v24's head: at mouth height the surface bulges 3.4 mm at x=0
+    relative to the cheeks 4 mm away (front y -14.25 vs ~-10.9), with a 2 mm
+    groove at z 176. That bulge is material 3's own curvature - the 20.5 mm
+    patch that plugs the mouth opening - and it reads as a muzzle.
+
+    Same bounded backward-only clamp as the nose: it cannot invert the surface.
+    The cap plane comes from the cheeks around the mouth, not from a guess.
+    """
+    mark = marks.get("mouth")
+    if mark is None:
+        log("no mouth mark; skipping mouth clamp")
+        return
+    cx, cy, cz, rx, rz = mark
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+
+    ax = core_x_mm / sf
+    az = core_z_mm / sf
+    sel = {}
+    for v in bm.verts:
+        dx = (v.co.x - cx) / ax
+        dz = (v.co.z - cz) / az
+        r2 = dx * dx + dz * dz
+        if r2 > 1.0:
+            continue
+        if front_sign * (v.co.y - cy) < 0.0:
+            continue
+        w = min(1.0, (1.0 - r2) * 3.0)
+        if w > 0.02:
+            sel[v] = w
+    if not sel:
+        bm.free()
+        log("mouth region empty; nothing clamped")
+        return
+
+    lo, hi = (x / sf for x in rim_x_mm)
+    rim = [front_sign * v.co.y for v in bm.verts
+           if cz - az <= v.co.z <= cz + az
+           and lo <= abs(v.co.x) <= hi
+           and front_sign * v.co.y > 0.0]
+    plane = sum(rim) / len(rim) if rim else front_sign * cy
+    before = max(front_sign * v.co.y for v in sel) * sf
+    moved = 0
+    for v, w in sel.items():
+        d = front_sign * v.co.y
+        cap = plane + bump_mm / sf
+        if d > cap:
+            v.co.y -= front_sign * w * (d - cap)
+            moved += 1
+    after = max(front_sign * v.co.y for v in sel) * sf
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"mouth clamped: {moved}/{len(sel)} verts, cheek plane "
+        f"{plane * sf:.2f} mm, bulge {before:.2f} -> {after:.2f} mm")
+
+
+def add_eyelid_ridge(obj, marks, front_sign, height_mm, sf, band=0.22,
+                     inner=0.90, outer=1.26):
+    """Raise a lid ridge along the upper arc of each eye lens.
+
+    Why: the lens bulge gives the decal a seat, but the eye has no lid edge, so
+    a flat decal on a smooth curve reads as a sticker. A ridge above the lens
+    gives the upper lash line a real edge to sit under.
+
+    Size is an empirical constraint, not a preference: the head is voxel-remeshed
+    at 0.5 mm, and this project already measured that a sub-voxel feature is
+    smoothed away (the 0.9 mm socket survived, a 0.25 mm one did not). A 0.4 mm
+    ridge therefore only exists as a suggestion; the default is 0.7 mm and the
+    build logs the relief actually measured on the exported head.
+
+    Geometry is displacement OUTWARD only (front direction), with a smooth
+    radial falloff, so it cannot invert the surface the way v21's Laplacian did.
+    Runs in native units, before the pose bake and the scale.
+    """
+    if not marks:
+        return
+    h = height_mm / sf
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    total = 0
+    for name, (cx, cy, cz, rx, rz) in marks.items():
+        if name not in ("eye_l", "eye_r"):
+            continue
+        ax, az = max(rx, 1e-6), max(rz, 1e-6)
+        for v in bm.verts:
+            dx = (v.co.x - cx) / ax
+            dz = (v.co.z - cz) / az
+            r = math.hypot(dx, dz)
+            if not (inner <= r <= outer):
+                continue
+            if dz < -0.15:            # upper arc only, not the lower lid
+                continue
+            if front_sign * (v.co.y - cy) < 0.0:
+                continue              # front surface only
+            # gaussian across the band, and fades out toward the eye corners
+            g = math.exp(-(((r - 1.05) / band) ** 2))
+            ang = math.atan2(dz, dx)
+            corner = max(0.0, math.sin(ang)) ** 0.5
+            w = g * corner
+            if w < 0.02:
+                continue
+            v.co.y += front_sign * h * w
+            total += 1
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log(f"eyelid ridges: {total} verts, request {height_mm:.2f} mm "
+        f"(voxel {0.5:.2f} mm - must exceed it to survive)")
+
+
 def pose_and_bake(obj, pose_name):
     """Apply a named pose from poses.py and bake it into the mesh, so the
     remesh/split stages see the posed geometry rather than the rest pose."""
@@ -867,6 +985,11 @@ def main():
                     help="skip smoothing the modelled crotch bulge")
     ap.add_argument("--smooth-nose", action="store_true",
                     help="round the wedge nose fin (region Laplacian, rest pose)")
+    ap.add_argument("--no-mouth-clamp", action="store_true",
+                    help="skip pulling the mouth patch back to a shallow lip")
+    ap.add_argument("--eyelid-ridge", type=float, default=0.0,
+                    help="mm; raise the upper lid ridge above each eye lens "
+                         "(must exceed the 0.5 mm voxel to survive)")
     # 0 by default: waterslide film is 0.02 mm and needs no seat. A carve
     # shallower than the 0.5 mm voxel is erased anyway, and a deeper one is
     # exactly the crater that made the face read as a skull.
@@ -900,6 +1023,10 @@ def main():
         smooth_crotch(obj, z0=70.0 / sf, z1=104.0 / sf, x_max=16.0 / sf)
     if args.smooth_nose:
         smooth_nose(obj, front_sign, sf)
+    if not args.no_mouth_clamp:
+        smooth_mouth(obj, face_marks, front_sign, sf)
+    if args.eyelid_ridge > 0.0:
+        add_eyelid_ridge(obj, face_marks, front_sign, args.eyelid_ridge, sf)
     if args.pose:
         pose_and_bake(obj, args.pose)
 

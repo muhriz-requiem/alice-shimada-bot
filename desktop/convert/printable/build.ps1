@@ -25,6 +25,8 @@ $params = [ordered]@{
     socket_depth_mm = 0.0        # waterslide film needs no seat
     crotch_smooth   = $true
     nose_smooth     = $true      # v21: round the wedge nose fin
+    eyelid_ridge_mm = 1.0        # v24: upper-lid edge for the eye decals
+    mouth_clamp     = $true      # v26: pull the mouth patch back to a lip
     hair_mode       = "clumps"   # v20: closed solids, cards do not slice
     hair_clump_voxel = 0.45
     hair_thickness  = 1.1        # legacy card mode only
@@ -43,7 +45,8 @@ Remove-Item (Join-Path $out '*.stl') -ErrorAction SilentlyContinue
 Write-Host "building $Tag ..."
 & $blender -b --python (Join-Path $tools 'build_figure.py') -- `
     --vrm $vrm --out $out --height $Height --pose skip `
-    --flat-chest --socket-depth 0 --smooth-nose --hair-clumps --clump-voxel 0.45 `
+    --flat-chest --socket-depth 0 --smooth-nose --eyelid-ridge 1.0 `
+    --hair-clumps --clump-voxel 0.45 `
     --skirt-thickness 1.5 2>&1 | Select-String -Pattern '\[figure\]|\[hair\]|Error|SANITY'
 if ($LASTEXITCODE -ne 0) { throw "build_figure failed (exit $LASTEXITCODE)" }
 

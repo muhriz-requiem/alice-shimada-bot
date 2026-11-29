@@ -1,8 +1,9 @@
 # Canonical build — what was made, with what, and what it printed
 
-> **CURRENT: v23** (`assets/print/v23/`, `manifest.json` beside the parts).
+> **CURRENT: v26** (`assets/print/v26/`, `manifest.json` beside the parts).
 > Slice-verified: head, torso, legs, skirt, base, backdrop, **hair**.
-> Hair rebuilt as solid clumps in v20 (`make_hair.py`); nose softened in v23.
+> Hair rebuilt as solid clumps (v20, `make_hair.py`); nose softened (v23);
+> eyelid ridge + mouth clamp for the decal face (v25/v26).
 > Face decal sheet: `make_face_decals.py` → `assets/print/face_1to1_600dpi.pdf`.
 > Next work is the prioritised list at the bottom: **Handoff** (Boko next).
 
@@ -63,7 +64,7 @@ rather than parsed from console text. v19 re-sliced after the face change:
 
 | Part | Time | Filament | Layers | Status |
 |---|---|---|---|---|
-| head | 29m 6s | 5.34 g | 191 | slices (v23, lens bulges + softened nose) |
+| head | 29m 0s | 5.28 g | 191 | slices (v26: lid ridge + mouth clamp; v25 was 29m 6s / 5.34 g) |
 | torso | 1h 42m 49s | 22.21 g | 558 | slices |
 | legs | 38m 27s | 5.30 g | 284 | slices |
 | skirt | 2h 36m 30s | 54.52 g | 424 | slices at **1.0 mm voxel solid** |
@@ -202,6 +203,51 @@ grey cut line just outside the silhouette**: you cut on the line, which leaves a
 
 Printer: laser if available; inkjet decal paper needs a clear coat before
 wetting, or the ink runs.
+
+### Eyelid ridge: capped at ~0.35 mm by the voxel (measured)
+
+`add_eyelid_ridge` raises a ridge along the upper arc of each lens, outward
+only, so a flat decal has a lid edge to sit under instead of reading as a
+sticker. Request vs. what the exported head actually shows (front-surface
+probes on the upper lid arc, v23 baseline):
+
+| build | request | measured relief (R / L) |
+|---|---|---|
+| v24 | 0.7 mm | 0.33 / 0.10 mm |
+| v25 | 1.0 mm | 0.34 / 0.17 mm |
+
+Doubling the request barely moved the result: at a 0.5 mm voxel a raised edge
+saturates at **~0.35 mm**. That is the ceiling, not the design — asking for
+more only fattens the lid. Lens seats are untouched (0.00 mm change at both
+lens midpoints), so the decal still conforms.
+
+### Mouth: the "muzzle" was the patch, and clamping fixed it
+
+Measured on v24's head, the lower face bulged **3.4 mm at x = 0 relative to
+the cheeks 4 mm away** (front y −14.25 vs ≈ −10.9) with a 2 mm groove at
+z 176. That is material 3's own curvature — the 20.5 mm patch that plugs the
+mouth opening — and in the preview it read as a muzzle.
+
+`smooth_mouth` clamps it back to a shallow lip over a measured cheek plane,
+backward only:
+
+| build | mouth bulge | head topology | slice |
+|---|---|---|---|
+| v25 | 17.80 mm (unchanged) | watertight | 29m 6s / 5.34 g |
+| v26 | **14.38 mm** | 2 non-manifold edges | **29m 0s / 5.28 g** |
+
+v26's flatter lower face is visibly closer to the reference
+(`assets/print/face_v25_vs_v26.png`). It loses watertightness but **slices**,
+and the precedent holds: torso and skirt are also non-watertight and slice.
+
+### Decal placement is verified, not assumed
+
+`compose_face_decals.py` pastes the real 1:1 art onto an orthographic head
+render at a known mm/px, then draws the measured 7.02 × 6.40 mm lens ellipse
+over it. Measured result: both art centres land within **~0.2 mm** of the lens
+centres at x ±6.26, z 182.85 (`assets/print/face_decals_v26.png`). The art
+appears wider than the ellipse at mid-height only because it is an almond,
+not an ellipse.
 
 ### Eyelashes
 
@@ -401,6 +447,10 @@ Bangs clear of the eyes (v20). The **face decal sheet** exists:
 (anime art), brows (VRM ink sized through its UV span: 6.34 × 0.60 mm), a drawn
 smile (the VRM mouth texture is an opaque atlas, not ink) and reference-style
 diagonal blush strokes. Same cut line / caliper bar / A4-absolute-size approach.
+
+Face geometry is now done: lid ridge (v25, ~0.35 mm ceiling), mouth clamp (v26,
+muzzle 17.80 → 14.38 mm), nose clamp (v23) — all measured, all slicing. What is
+left on the face is applying the decal.
 
 Nose: `--smooth-nose` (v23, accepted). v21's region Laplacian was falsified
 (inverted the wedge, zippered the head); v22/v23 clamp the fin back to a gaussian
