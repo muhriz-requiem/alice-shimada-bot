@@ -11,13 +11,23 @@
 > hollowed, protruding lip. It and v32 both slice at 0.10 mm, so this is a
 > likeness verdict, not a printability one. See `HANDOFF_v31.md`.
 >
-> **CURRENT: v30** (`assets/print/v30/`, `manifest.json` beside the parts).
+> **CURRENT: v35** (`assets/print/v35/`, `manifest.json` beside the parts).
 > Slice-verified: head, torso, legs, skirt, base, backdrop, **hair**.
-> Hair rebuilt as solid clumps (v20, `make_hair.py`); nose softened (v23);
-> eyelid ridge + mouth clamp (v25/v26); head voxelled at 0.3 mm + face-skin
-> smoothing (v30).
+>
+> v35 head is the best face base so far and the first **watertight** one:
+> 11.4 cm3, 46,936 tris, 0 non-manifold. The mouth patch bulge is gone and the
+> eyes are flattened over a 6.1 x 5.6 mm ellipse - the decal's own footprint -
+> with **no raised lid or lash geometry**. Eyelid, lash line and smile are
+> paint/decal work, by request. Residual: a soft fold where the flattened disc
+> meets the cheek.
+>
+> Head slice at 0.10 mm: 56m 43s / 5.40 g / 380 layers.
+>
+> Boko is **cancelled** (no source model). Hair is being rebuilt externally
+> (`HAIR_SCOPE.md`). v31/v32 are kept only as measured failures - see
+> `HANDOFF_v31.md` - and the 0.3 mm head must not be used as the face base.
+>
 > Face decal sheet: `make_face_decals.py` → `assets/print/face_1to1_600dpi.pdf`.
-> Next work is the prioritised list at the bottom: **Handoff** (Boko next).
 
 `build.ps1` produces `assets/print/<tag>/` plus a `manifest.json` in that folder
 recording every parameter. Do not edit a build in place; bump the tag.
