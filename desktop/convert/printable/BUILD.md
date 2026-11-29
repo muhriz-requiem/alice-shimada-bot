@@ -343,6 +343,44 @@ Grey Workbench renders hid this; colour does not. The card structure reads as
 torn foil across the back of the head. Another reason the hair has to be
 rebuilt as solid clumps rather than repaired.
 
+## The chest "black gouges" are grooves, not holes (measured, v23)
+
+The torso renders with black ragged marks over the blouse. Three tests, in
+order, ruled out the alarming explanations:
+
+| test | result | conclusion |
+|---|---|---|
+| emission shader, black world (no light) | solid silhouette, no through-holes; only 2 thin slits at the collar seam | not holes |
+| flat ambient world, `visible_shadow=False` | marks remain, light grey | not shadows |
+| colour backfaces red via Geometry node | 0 backfacing pixels in the front view | not flipped normals |
+
+They are the **pinafore strap channels**: material 21 carries bodice +
+suspenders, and after the voxel union the straps sit in ragged ~1 mm grooves
+instead of reading as crisp raised bands. Cosmetically it is a modelling
+weakness (the channels wobble), not a print defect — and once painted black the
+grooves sit exactly where the reference's straps are.
+
+Fix if wanted: rebuild the straps as separate raised solids (like the skirt
+tiers), not as relief in the fused body.
+
+## Preview renders (what it will look like) vs QC renders (is it sane)
+
+`render_parts.py` is deliberately harsh: Workbench, single colour, **flat**
+shading. On a 0.5 mm voxel remesh flat shading shows every quad, so a
+print-quality surface reads as shattered glass. That is a renderer artefact.
+
+`render_preview.py` is the presentable view: Cycles CPU, smooth-by-angle 40 deg,
+the 4-filament palette, three-point area lights. Use it to judge likeness; use
+`render_parts.py` to judge geometry.
+
+```
+blender -b --python render_preview.py -- --dir assets/print/v23 --out assets/print/preview_v23
+```
+
+Trap: `render_colors.PALETTE` is consumed through `diffuse_color`, which only
+Workbench honours. Cycles needs the Principled node's **Base Color** — skipping
+that renders everything default white (first preview came out grey).
+
 ## Handoff: what to build next, in order
 
 Goal is the Kotobukiya 1/7 Alice Shimada (2017). Reference photo at
