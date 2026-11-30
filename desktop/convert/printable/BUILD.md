@@ -18,7 +18,13 @@
 > | open edges | **0** |
 > | non-manifold (welded) | 34 |
 > | wall thickness | p1 **1.11 mm**, median 2.84 mm (1 of 2479 samples < 0.8) |
-> | slice, 0.20 mm | **6h 41m 46s / 109.37 g / 1055 layers** |
+> | slice, 0.20 mm, no support | **6h 41m 46s / 109.37 g / 1055 layers** |
+> | slice, 0.20 mm, **with support** | **14h 32m 37s / 207.83 g / 1055 layers** |
+> | slice, tilted 25 deg + support | 14h 45m 19s / 210.96 g — **worse, do not bother** |
+>
+> Supports nearly double both time and filament because the skirt, arms and hair
+> overhang in every orientation; leaning her back 25 degrees does not help. Print
+> upright.
 >
 > The model arrives as one fused mesh with 1,085 non-manifold edges and 32
 > shells, and its head/face/hair are **single-sided** — a plain remesh produces a
