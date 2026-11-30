@@ -40,6 +40,31 @@
 > Measured on this head: face oval ~26 x 22 mm, eyes 4-5.5 mm, so the older
 > 7.13 mm eye art would have been oversized by ~40 %.
 >
+> ### Colour printing: mapping solved, splitting not yet printable
+>
+> An FDM printer prints filament colours, not a texture, so colour = split the
+> model into colour regions and bind each to a spool. The 8-colour OBJ provides
+> those regions. Measured face groups: black 145,128 (dress), white 36,733
+> (blouse), skin 32,734, tan 125k (hair+bear), green 11,731 (base), maroon 7,050
+> (border). The **4-colour** OBJ is NOT semantic - its color_0 covers the dress,
+> so it prints a beige dress; do not use it.
+>
+> Region solids were built by bmesh extraction + Solidify 1.2-2.0 mm + voxel
+> remesh 0.4-0.6 mm. Volumes: black 34.9, tan 32.0, green 15.0, white 7.4,
+> skin 6.8, maroon 4.1 cm3.
+>
+> **They do not slice.** 5 of 6 fail; only green (2 non-manifold edges) passes.
+> Failures: missing Voronoi vertex, Unable to create exclude triangles.
+> Cleaned to fully manifold ({2: only}) and it still fails, and 0 zero-area faces
+> with 20 components, so it is not holes, not manifoldness and not degeneracy -
+> a solidified surface patch is a thin fragmented shell this slicer will not
+> triangulate. Two separate operator traps on the way: the 4-colour grouping,
+> and separate(type='MATERIAL') silently doing nothing on this mesh.
+>
+> Next method if colour is wanted: boolean-intersect the watertight fused solid
+> with per-region volumes, so each part is a solid chunk rather than a shell.
+> Until then the fused single-colour model is the printable option.
+>
 > Still optional: a part split (figure / base / backdrop) for easier painting.
 
 > **The finer head is a dead end for the face — measured three ways.** v26
